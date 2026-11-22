@@ -52,6 +52,8 @@ export default {
   profileDetails: 'ప్రొఫైల్ వివరాలు',
   preferences: 'ప్రాధాన్యతలు',
   fullName: 'పూర్తి పేరు',
+  country: 'దేశం',
+  selectCountry: 'దేశాన్ని ఎంచుకోండి',
   village: 'గ్రామం',
   taluka: 'మండలం',
   district: 'జిల్లా',

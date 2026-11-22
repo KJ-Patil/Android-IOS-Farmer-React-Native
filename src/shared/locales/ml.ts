@@ -52,6 +52,8 @@ export default {
   profileDetails: 'പ്രൊഫൈൽ വിശദാംശങ്ങൾ',
   preferences: 'മുൻഗണനകൾ',
   fullName: 'പൂർണ്ണ നാമം',
+  country: 'രാജ്യം',
+  selectCountry: 'രാജ്യം തിരഞ്ഞെടുക്കുക',
   village: 'ഗ്രാമം',
   taluka: 'താലൂക്ക്',
   district: 'ജില്ല',

@@ -285,24 +285,26 @@ export function MoneyOutModal({ visible, onClose, initialData, plotId, cropId, f
     setLoading(true);
     try {
       if (partyName.trim()) addPartyName(partyName.trim());
-      await postExpenseTransaction({
+      const expensePayload: Record<string, any> = {
         ledgerType,
         category: selectedCategory,
         amount: amt,
         date,
         paymentMode,
-        partyName: partyName || undefined,
-        plotId: selectedPlotId || undefined,
-        plotName: selectedPlot?.name,
-        cropId: selectedCropId || undefined,
-        cropName: selectedCrop?.cropType,
-        cropSeason: selectedCrop?.season,
-        billNumber: billNumber || undefined,
-        notes: notes || undefined,
-        pendingAmount: paymentMode === 'credit' ? amt : undefined,
-        ...(farmId ? { farmId } : {}),
-        ...(farmName ? { farmName } : {}),
-      });
+      };
+      if (partyName.trim()) expensePayload.partyName = partyName.trim();
+      if (selectedPlotId) expensePayload.plotId = selectedPlotId;
+      if (selectedPlot?.name) expensePayload.plotName = selectedPlot.name;
+      if (selectedCropId) expensePayload.cropId = selectedCropId;
+      if (selectedCrop?.cropType) expensePayload.cropName = selectedCrop.cropType;
+      if (selectedCrop?.season) expensePayload.cropSeason = selectedCrop.season;
+      if (billNumber.trim()) expensePayload.billNumber = billNumber.trim();
+      if (notes.trim()) expensePayload.notes = notes.trim();
+      if (paymentMode === 'credit') expensePayload.pendingAmount = amt;
+      if (farmId) expensePayload.farmId = farmId;
+      if (farmName) expensePayload.farmName = farmName;
+
+      await postExpenseTransaction(expensePayload);
       onClose();
     } catch (err: any) {
       logger.error('MoneyOutModal save error:', err);

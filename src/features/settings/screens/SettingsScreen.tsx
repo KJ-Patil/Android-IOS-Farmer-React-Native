@@ -36,6 +36,7 @@ export function SettingsScreen() {
   // Profile Edit modal state
   const [editOpen, setEditOpen] = useState(false);
   const [fullName, setFullName] = useState(user?.fullName || '');
+  const [country, setCountry] = useState(user?.country || 'India');
   const [village, setVillage] = useState(user?.village || '');
   const [taluka, setTaluka] = useState(user?.taluka || '');
   const [district, setDistrict] = useState(user?.district || '');
@@ -60,6 +61,7 @@ export function SettingsScreen() {
     try {
       await updateProfile({
         fullName: fullName.trim(),
+        country: country.trim() || 'India',
         village: village.trim(),
         taluka: taluka.trim(),
         district: district.trim(),
@@ -96,6 +98,7 @@ export function SettingsScreen() {
             <TouchableOpacity
               onPress={() => {
                 setFullName(user?.fullName || '');
+                setCountry(user?.country || 'India');
                 setVillage(user?.village || '');
                 setTaluka(user?.taluka || '');
                 setDistrict(user?.district || '');
@@ -170,6 +173,7 @@ export function SettingsScreen() {
         <Card style={{ marginTop: 12 }}>
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>{t('address')}</Text>
           {[
+            { label: t('country') || 'Country', value: user?.country || 'India' },
             { label: t('village'), value: user?.village },
             { label: t('taluka'), value: user?.taluka },
             { label: t('district'), value: user?.district },
@@ -389,6 +393,7 @@ export function SettingsScreen() {
 
           <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
             <Input label={t('fullName')} value={fullName} onChangeText={setFullName} />
+            <Input label={t('country') || 'Country'} value={country} onChangeText={setCountry} />
             <Input label={t('village')} value={village} onChangeText={setVillage} />
             <Input label={t('taluka')} value={taluka} onChangeText={setTaluka} />
             <Input label={t('district')} value={district} onChangeText={setDistrict} />

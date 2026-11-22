@@ -54,6 +54,7 @@ export function AlarmOverlay() {
   }, [fadeAnim, setRinging]);
 
   useEffect(() => {
+    if (typeof Notifications?.addNotificationReceivedListener !== 'function') return;
     const sub = Notifications.addNotificationReceivedListener((notification) => {
       const id = notification.request.identifier;
       if (id === 'daily-645pm-ist' && isEnabled) {

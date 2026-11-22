@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Platform, Modal, ActivityIndicator } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../../../app/providers/ThemeProvider';
 import { usePlotStore } from '../../../shared/hooks/usePlotStore';
@@ -11,7 +11,7 @@ import { Badge } from '../../../components/ui/Badge';
 import { AddCropModal } from '../../crops/components/AddCropModal';
 import { MoneyInModal } from '../../ledger/components/MoneyInModal';
 import { MoneyOutModal } from '../../ledger/components/MoneyOutModal';
-import { ArrowLeft, ArrowDownLeft, ArrowUpRight, Trash2, Wallet, TrendingUp } from 'lucide-react-native';
+import { ArrowLeft, ArrowDownLeft, ArrowUpRight, Trash2, Wallet, TrendingUp, Check, AlertTriangle } from 'lucide-react-native';
 import { useLocalizedFormat } from '../../../shared/hooks/useLocalizedFormat';
 import { tCategory, tPaymentMode } from '../../../shared/utils/helpers';
 import { fontSizes } from '../../../shared/utils/typography';
@@ -44,6 +44,9 @@ export function PlotDashboardScreen({ route, navigation }: any) {
   const [moneyInOpen, setMoneyInOpen] = useState(false);
   const [moneyOutOpen, setMoneyOutOpen] = useState(false);
   const [ledgerTab, setLedgerTab] = useState<LedgerTab>('income');
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
+  const [deleteConfirmed, setDeleteConfirmed] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const plot = plots.find((p) => p.id === plotId);
   const plotCrops = useMemo(() => crops[plotId] || [], [crops, plotId]);
@@ -141,28 +144,22 @@ export function PlotDashboardScreen({ route, navigation }: any) {
 
   if (!plot) return null;
 
-  const handleDeletePlot = async () => {
-    if (Platform.OS === 'web') {
-      if (window.confirm(t('deletePlotConfirm'))) {
-        await deletePlot(plotId);
-        navigation.goBack();
-      }
-    } else {
-      Alert.alert(
-        t('deletePlot'),
-        t('deletePlotConfirm'),
-        [
-          { text: t('cancel'), style: 'cancel' },
-          {
-            text: t('delete'),
-            style: 'destructive',
-            onPress: async () => {
-              await deletePlot(plotId);
-              navigation.goBack();
-            },
-          },
-        ],
-      );
+  const openDeleteModal = () => {
+    setDeleteConfirmed(false);
+    setDeleteModalVisible(true);
+  };
+
+  const confirmDeletePlot = async () => {
+    if (!deleteConfirmed || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await deletePlot(plotId);
+      setDeleteModalVisible(false);
+      navigation.goBack();
+    } catch (err: any) {
+      Alert.alert(t('error') || 'Error', err?.message || 'Failed to delete plot');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -617,13 +614,112 @@ export function PlotDashboardScreen({ route, navigation }: any) {
         {/* Delete Plot Button */}
         <Button
           title={t('deletePlot')}
-          onPress={handleDeletePlot}
+          onPress={openDeleteModal}
           variant="destructive"
           fullWidth
           icon={<Trash2 size={16} color="#FFFFFF" />}
           style={{ marginTop: 20 }}
         />
       </ScrollView>
+
+      {/* Delete Plot Confirmation Modal with Checkbox */}
+      <Modal
+        visible={deleteModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!isDeleting) setDeleteModalVisible(false);
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.deleteModalCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={[styles.deleteModalIconWrap, { backgroundColor: '#FEE2E2' }]}>
+              <AlertTriangle size={28} color="#DC2626" />
+            </View>
+
+            <Text style={[styles.deleteModalTitle, { color: colors.foreground }]}>
+              {t('deletePlot') || 'Delete Plot'}
+            </Text>
+
+            <Text style={[styles.deleteModalMessage, { color: colors.mutedFg }]}>
+              {t('deletePlotConfirm') || 'Are you sure you want to delete this plot? All the data associated with this plot will be permanently deleted.'}
+            </Text>
+
+            <View style={[styles.deletePlotSummary, { backgroundColor: colors.surfaceNeutral || colors.background, borderColor: colors.border }]}>
+              <Text style={[styles.deletePlotSummaryText, { color: colors.foreground }]} numberOfLines={1}>
+                🌱 {plot.name || t('plots')} {plot.gatNumber ? `(${t('gatNumber')}: ${toNative(plot.gatNumber)})` : ''}
+              </Text>
+            </View>
+
+            {/* Checkbox confirmation row */}
+            <TouchableOpacity
+              style={[
+                styles.checkboxRow,
+                { backgroundColor: deleteConfirmed ? '#FEF2F2' : (colors.surfaceNeutral || colors.background) },
+              ]}
+              activeOpacity={0.8}
+              onPress={() => setDeleteConfirmed((prev) => !prev)}
+              disabled={isDeleting}
+            >
+              <View
+                style={[
+                  styles.checkboxBox,
+                  {
+                    borderColor: deleteConfirmed ? '#DC2626' : colors.border,
+                    backgroundColor: deleteConfirmed ? '#DC2626' : colors.card,
+                  },
+                ]}
+              >
+                {deleteConfirmed && <Check size={14} color="#FFFFFF" strokeWidth={3} />}
+              </View>
+              <Text style={[styles.checkboxLabel, { color: deleteConfirmed ? '#991B1B' : colors.foreground }]}>
+                {t('confirmDeletePlotCheckbox') || 'I understand that all data for this plot will be permanently lost.'}
+              </Text>
+            </TouchableOpacity>
+
+            {/* Action buttons */}
+            <View style={styles.modalButtonRow}>
+              <TouchableOpacity
+                style={[styles.modalBtn, styles.cancelBtn, { borderColor: colors.border, backgroundColor: colors.card }]}
+                activeOpacity={0.7}
+                onPress={() => {
+                  setDeleteModalVisible(false);
+                  setDeleteConfirmed(false);
+                }}
+                disabled={isDeleting}
+              >
+                <Text style={[styles.cancelBtnText, { color: colors.foreground }]}>
+                  {t('cancel') || 'Cancel'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.modalBtn,
+                  {
+                    backgroundColor: deleteConfirmed ? '#DC2626' : (colors.muted || '#CBD5E1'),
+                    opacity: deleteConfirmed ? 1 : 0.6,
+                  },
+                ]}
+                activeOpacity={deleteConfirmed ? 0.7 : 1}
+                onPress={confirmDeletePlot}
+                disabled={!deleteConfirmed || isDeleting}
+              >
+                {isDeleting ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <>
+                    <Trash2 size={16} color={deleteConfirmed ? '#FFFFFF' : (colors.mutedFg || '#64748B')} style={{ marginRight: 6 }} />
+                    <Text style={[styles.confirmDeleteBtnText, { color: deleteConfirmed ? '#FFFFFF' : (colors.mutedFg || '#64748B') }]}>
+                      {t('delete') || 'Delete'}
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {moneyInOpen && (
         <MoneyInModal
@@ -711,4 +807,106 @@ const styles = StyleSheet.create({
   areaStats: { flexDirection: 'row', justifyContent: 'space-between' },
   divider: { height: 1, marginVertical: 12 },
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  deleteModalCard: {
+    width: '100%',
+    maxWidth: 380,
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 22,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  deleteModalIconWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  deleteModalTitle: {
+    fontSize: fontSizes.lg,
+    fontWeight: '800',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  deleteModalMessage: {
+    fontSize: fontSizes.sm,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginBottom: 16,
+  },
+  deletePlotSummary: {
+    width: '100%',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginBottom: 16,
+    alignItems: 'center',
+  },
+  deletePlotSummaryText: {
+    fontSize: fontSizes.sm,
+    fontWeight: '700',
+  },
+  checkboxRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '100%',
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    marginBottom: 20,
+  },
+  checkboxBox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 2,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 10,
+  },
+  checkboxLabel: {
+    flex: 1,
+    fontSize: fontSizes.sm,
+    fontWeight: '600',
+    lineHeight: 18,
+  },
+  modalButtonRow: {
+    flexDirection: 'row',
+    gap: 12,
+    width: '100%',
+  },
+  modalBtn: {
+    flex: 1,
+    height: 46,
+    borderRadius: 12,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  cancelBtn: {
+    borderWidth: 1.5,
+  },
+  cancelBtnText: {
+    fontSize: fontSizes.base,
+    fontWeight: '700',
+  },
+  confirmDeleteBtnText: {
+    fontSize: fontSizes.base,
+    fontWeight: '700',
+  },
 });

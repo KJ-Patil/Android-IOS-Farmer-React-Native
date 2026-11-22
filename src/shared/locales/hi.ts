@@ -52,6 +52,8 @@ export default {
   profileDetails: 'प्रोफ़ाइल विवरण',
   preferences: 'प्राथमिकताएँ',
   fullName: 'पूरा नाम',
+  country: 'देश',
+  selectCountry: 'देश चुनें',
   village: 'गाँव',
   taluka: 'तहसील',
   district: 'जिला',
@@ -136,6 +138,9 @@ export default {
   // Plots
   totalPlots: 'खेत',
   addPlot: 'खेत जोड़ें',
+  deletePlot: 'खेत हटाएं',
+  deletePlotConfirm: 'क्या आप वाकई इस खेत को हटाना चाहते हैं? इस खेत से जुड़ा सारा डेटा स्थायी रूप से हटा दिया जाएगा। यह क्रिया पूर्ववत नहीं की जा सकती।',
+  confirmDeletePlotCheckbox: 'मैं समझता हूं कि इस खेत का सारा डेटा स्थायी रूप से हटा दिया जाएगा।',
   plotName: 'खेत का नाम',
   gatNumber: 'गट संख्या',
   area: 'क्षेत्रफल',

@@ -52,6 +52,8 @@ export default {
   profileDetails: 'ପ୍ରୋଫାଇଲ୍ ବିବରଣୀ',
   preferences: 'ପସନ୍ଦ',
   fullName: 'ସମ୍ପୂର୍ଣ୍ଣ ନାମ',
+  country: 'ଦେଶ',
+  selectCountry: 'ଦେଶ ବାଛନ୍ତୁ',
   village: 'ଗ୍ରାମ',
   taluka: 'ତହସିଲ',
   district: 'ଜିଲ୍ଲା',

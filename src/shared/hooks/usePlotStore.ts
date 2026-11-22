@@ -8,7 +8,7 @@ import {
   deleteDoc,
   Timestamp,
 } from 'firebase/firestore';
-import { db } from '../services/firebase';
+import { auth, db } from '../services/firebase';
 import { Plot, Crop } from '../types/plot';
 import { useAuthStore } from './useAuthStore';
 import { logger } from '../services/logger';
@@ -30,18 +30,20 @@ interface PlotStore {
   isDuplicateGatNumber: (gatNumber: string, excludeId?: string) => boolean;
 }
 
-function getUserMobile(): string {
+function getUserId(): string {
+  const currentUid = auth.currentUser?.uid || useAuthStore.getState().firebaseUser?.uid;
   const user = useAuthStore.getState().user;
-  if (!user) throw new Error('User not authenticated');
-  return user.mobileNumber;
+  const id = currentUid || user?.uid || user?.mobileNumber;
+  if (!id) throw new Error('User not authenticated');
+  return id;
 }
 
 function getPlotsRef() {
-  return collection(db, 'users', getUserMobile(), 'plots');
+  return collection(db, 'users', getUserId(), 'plots');
 }
 
 function getCropsRef(plotId: string) {
-  return collection(db, 'users', getUserMobile(), 'plots', plotId, 'crops');
+  return collection(db, 'users', getUserId(), 'plots', plotId, 'crops');
 }
 
 export const usePlotStore = create<PlotStore>((set, get) => ({
@@ -112,8 +114,11 @@ export const usePlotStore = create<PlotStore>((set, get) => ({
     if (plot.geoLocation) {
       data.location = { latitude: plot.geoLocation.lat, longitude: plot.geoLocation.lng, address: 'Plot GPS', accuracy: 15 };
     }
-    const docRef = await addDoc(getPlotsRef(), data);
-    const newPlot = { id: docRef.id, ...data } as Plot;
+    const cleanData = Object.fromEntries(
+      Object.entries(data).filter(([, v]) => v !== undefined)
+    );
+    const docRef = await addDoc(getPlotsRef(), cleanData);
+    const newPlot = { id: docRef.id, ...cleanData } as Plot;
     set((s) => ({ plots: [newPlot, ...s.plots] }));
     return docRef.id;
   },
@@ -122,7 +127,9 @@ export const usePlotStore = create<PlotStore>((set, get) => ({
     if (updates.gatNumber && get().isDuplicateGatNumber(updates.gatNumber, id)) {
       throw new Error('Gat number already exists');
     }
-    const updateData = { ...updates, updatedAt: Timestamp.now() };
+    const updateData = Object.fromEntries(
+      Object.entries({ ...updates, updatedAt: Timestamp.now() }).filter(([, v]) => v !== undefined)
+    );
     await updateDoc(doc(getPlotsRef(), id), updateData);
     set((s) => ({
       plots: s.plots.map((p) => (p.id === id ? { ...p, ...updateData } as Plot : p)),
@@ -144,7 +151,7 @@ export const usePlotStore = create<PlotStore>((set, get) => ({
     }
     const now = Timestamp.now();
     const isoString = new Date().toISOString();
-    const data = {
+    const rawData = {
       ...crop,
       plotId,
       status: crop.status || 'sown',
@@ -152,6 +159,9 @@ export const usePlotStore = create<PlotStore>((set, get) => ({
       createdAt: now,
       updatedAt: now,
     };
+    const data = Object.fromEntries(
+      Object.entries(rawData).filter(([, v]) => v !== undefined)
+    );
     const docRef = await addDoc(getCropsRef(plotId), data);
     const newCrop = { id: docRef.id, ...data } as Crop;
     set((s) => ({
@@ -186,7 +196,10 @@ export const usePlotStore = create<PlotStore>((set, get) => ({
       updates.isLocked = true;
     }
 
-    const updateData = { ...updates, updatedAt: Timestamp.now() };
+    const rawUpdateData = { ...updates, updatedAt: Timestamp.now() };
+    const updateData = Object.fromEntries(
+      Object.entries(rawUpdateData).filter(([, v]) => v !== undefined)
+    );
     await updateDoc(doc(getCropsRef(plotId), cropId), updateData);
     set((s) => ({
       crops: {

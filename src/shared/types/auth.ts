@@ -18,6 +18,7 @@ export interface UserProfile {
   fullName: string;
   mobileNumber: string;
   emailId: string;
+  country?: string;
   village: string;
   taluka: string;
   district: string;

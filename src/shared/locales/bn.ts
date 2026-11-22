@@ -52,6 +52,8 @@ export default {
   profileDetails: 'প্রোফাইল বিবরণ',
   preferences: 'পছন্দসমূহ',
   fullName: 'পুরো নাম',
+  country: 'দেশ',
+  selectCountry: 'দেশ নির্বাচন করুন',
   village: 'গ্রাম',
   taluka: 'থানা',
   district: 'জেলা',

@@ -14,14 +14,16 @@ const IST_UTC_OFFSET_MINUTES = 330;
 let alarmPlayer: AudioPlayer | null = null;
 let alarmTimeout: ReturnType<typeof setTimeout> | null = null;
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
+if (typeof Notifications?.setNotificationHandler === 'function') {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+    }),
+  });
+}
 
 function getLocalAlarmTime(): { hour: number; minute: number } {
   const utcTotalMinutes =
@@ -37,52 +39,69 @@ function getLocalAlarmTime(): { hour: number; minute: number } {
 }
 
 export async function requestNotificationPermissions(): Promise<boolean> {
-  const { status: existing } = await Notifications.getPermissionsAsync();
-  if (existing === 'granted') return true;
-  const { status } = await Notifications.requestPermissionsAsync();
-  return status === 'granted';
+  if (typeof Notifications?.getPermissionsAsync !== 'function') return false;
+  try {
+    const { status: existing } = await Notifications.getPermissionsAsync();
+    if (existing === 'granted') return true;
+    if (typeof Notifications?.requestPermissionsAsync !== 'function') return false;
+    const { status } = await Notifications.requestPermissionsAsync();
+    return status === 'granted';
+  } catch {
+    return false;
+  }
 }
 
 export async function setupNotificationChannel() {
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync(ALARM_CHANNEL_ID, {
-      name: 'Daily Reminder Alarm',
-      importance: AndroidImportance.HIGH,
-      vibrationPattern: [0, 500, 300, 500],
-      sound: 'default',
-    });
+  if (Platform.OS === 'android' && typeof Notifications?.setNotificationChannelAsync === 'function') {
+    try {
+      await Notifications.setNotificationChannelAsync(ALARM_CHANNEL_ID, {
+        name: 'Daily Reminder Alarm',
+        importance: AndroidImportance?.HIGH ?? 4,
+        vibrationPattern: [0, 500, 300, 500],
+        sound: 'default',
+      });
+    } catch {}
   }
 }
 
 export async function scheduleDailyAlarm(): Promise<boolean> {
-  const granted = await requestNotificationPermissions();
-  if (!granted) return false;
+  if (typeof Notifications?.scheduleNotificationAsync !== 'function') return false;
+  try {
+    const granted = await requestNotificationPermissions();
+    if (!granted) return false;
 
-  await setupNotificationChannel();
-  await Notifications.cancelScheduledNotificationAsync(ALARM_NOTIFICATION_ID).catch(() => {});
+    await setupNotificationChannel();
+    if (typeof Notifications?.cancelScheduledNotificationAsync === 'function') {
+      await Notifications.cancelScheduledNotificationAsync(ALARM_NOTIFICATION_ID).catch(() => {});
+    }
 
-  const { hour, minute } = getLocalAlarmTime();
+    const { hour, minute } = getLocalAlarmTime();
 
-  await Notifications.scheduleNotificationAsync({
-    identifier: ALARM_NOTIFICATION_ID,
-    content: {
-      title: 'FarmerLedger Reminder',
-      body: 'Time to review your daily farm records!',
-      sound: 'default',
-      ...(Platform.OS === 'android' ? { channelId: ALARM_CHANNEL_ID } : {}),
-    },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DAILY,
-      hour,
-      minute,
-    },
-  });
+    await Notifications.scheduleNotificationAsync({
+      identifier: ALARM_NOTIFICATION_ID,
+      content: {
+        title: 'FarmerLedger Reminder',
+        body: 'Time to review your daily farm records!',
+        sound: 'default',
+        ...(Platform.OS === 'android' ? { channelId: ALARM_CHANNEL_ID } : {}),
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes?.DAILY ?? 'daily',
+        hour,
+        minute,
+      } as any,
+    });
 
-  return true;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function cancelDailyAlarm() {
-  await Notifications.cancelScheduledNotificationAsync(ALARM_NOTIFICATION_ID).catch(() => {});
+  if (typeof Notifications?.cancelScheduledNotificationAsync === 'function') {
+    await Notifications.cancelScheduledNotificationAsync(ALARM_NOTIFICATION_ID).catch(() => {});
+  }
 }
 
 // --- Daily Notification Reminders (9 AM, 1 PM, 3 PM IST) ---
@@ -108,47 +127,58 @@ function istToLocalTime(istHour: number, istMinute: number): { hour: number; min
 }
 
 async function setupReminderChannel() {
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync(REMINDER_CHANNEL_ID, {
-      name: 'Daily Reminders',
-      importance: AndroidImportance.DEFAULT,
-      sound: 'default',
-    });
+  if (Platform.OS === 'android' && typeof Notifications?.setNotificationChannelAsync === 'function') {
+    try {
+      await Notifications.setNotificationChannelAsync(REMINDER_CHANNEL_ID, {
+        name: 'Daily Reminders',
+        importance: AndroidImportance?.DEFAULT ?? 3,
+        sound: 'default',
+      });
+    } catch {}
   }
 }
 
 export async function scheduleDailyReminders(): Promise<boolean> {
-  const granted = await requestNotificationPermissions();
-  if (!granted) return false;
+  if (typeof Notifications?.scheduleNotificationAsync !== 'function') return false;
+  try {
+    const granted = await requestNotificationPermissions();
+    if (!granted) return false;
 
-  await setupReminderChannel();
+    await setupReminderChannel();
 
-  for (const r of DAILY_REMINDERS) {
-    await Notifications.cancelScheduledNotificationAsync(r.id).catch(() => {});
-    const { hour, minute } = istToLocalTime(r.istHour, r.istMinute);
+    for (const r of DAILY_REMINDERS) {
+      if (typeof Notifications?.cancelScheduledNotificationAsync === 'function') {
+        await Notifications.cancelScheduledNotificationAsync(r.id).catch(() => {});
+      }
+      const { hour, minute } = istToLocalTime(r.istHour, r.istMinute);
 
-    await Notifications.scheduleNotificationAsync({
-      identifier: r.id,
-      content: {
-        title: r.title,
-        body: r.body,
-        sound: 'default',
-        ...(Platform.OS === 'android' ? { channelId: REMINDER_CHANNEL_ID } : {}),
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DAILY,
-        hour,
-        minute,
-      },
-    });
+      await Notifications.scheduleNotificationAsync({
+        identifier: r.id,
+        content: {
+          title: r.title,
+          body: r.body,
+          sound: 'default',
+          ...(Platform.OS === 'android' ? { channelId: REMINDER_CHANNEL_ID } : {}),
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes?.DAILY ?? 'daily',
+          hour,
+          minute,
+        } as any,
+      });
+    }
+
+    return true;
+  } catch {
+    return false;
   }
-
-  return true;
 }
 
 export async function cancelDailyReminders() {
-  for (const r of DAILY_REMINDERS) {
-    await Notifications.cancelScheduledNotificationAsync(r.id).catch(() => {});
+  if (typeof Notifications?.cancelScheduledNotificationAsync === 'function') {
+    for (const r of DAILY_REMINDERS) {
+      await Notifications.cancelScheduledNotificationAsync(r.id).catch(() => {});
+    }
   }
 }
 

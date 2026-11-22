@@ -52,6 +52,8 @@ export default {
   profileDetails: 'ਪ੍ਰੋਫਾਈਲ ਵੇਰਵੇ',
   preferences: 'ਤਰਜੀਹਾਂ',
   fullName: 'ਪੂਰਾ ਨਾਮ',
+  country: 'ਦੇਸ਼',
+  selectCountry: 'ਦੇਸ਼ ਚੁਣੋ',
   village: 'ਪਿੰਡ',
   taluka: 'ਤਹਿਸੀਲ',
   district: 'ਜ਼ਿਲ੍ਹਾ',

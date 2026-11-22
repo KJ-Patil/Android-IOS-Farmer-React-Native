@@ -52,6 +52,8 @@ export default {
   profileDetails: 'પ્રોફાઇલ વિગતો',
   preferences: 'પસંદગીઓ',
   fullName: 'પૂરું નામ',
+  country: 'દેશ',
+  selectCountry: 'દેશ પસંદ કરો',
   village: 'ગામ',
   taluka: 'તાલુકો',
   district: 'જિલ્લો',

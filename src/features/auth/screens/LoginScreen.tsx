@@ -55,7 +55,7 @@ export function LoginScreen({ navigation }: any) {
       if (!loggedIn) {
         navigation.navigate('Register', { mobile });
       }
-    } catch (e: any) {
+    } catch {
       setLoginError(t('loginFailed'));
     }
   };

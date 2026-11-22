@@ -9,7 +9,7 @@ import {
   Timestamp,
   writeBatch,
 } from 'firebase/firestore';
-import { db } from '../services/firebase';
+import { auth, db } from '../services/firebase';
 import { Transaction, CustomLedger, PaymentRecord } from '../types/ledger';
 import { useAuthStore } from './useAuthStore';
 import { logger } from '../services/logger';
@@ -43,18 +43,20 @@ const DEFAULT_LEDGERS: Partial<CustomLedger>[] = [
   { name: 'Loan Ledger', nameMr: 'कर्ज खातेवही', type: 'both' },
 ];
 
-function getUserMobile(): string {
+function getUserId(): string {
+  const currentUid = auth.currentUser?.uid || useAuthStore.getState().firebaseUser?.uid;
   const user = useAuthStore.getState().user;
-  if (!user) throw new Error('User not authenticated');
-  return user.mobileNumber;
+  const id = currentUid || user?.uid || user?.mobileNumber;
+  if (!id) throw new Error('User not authenticated');
+  return id;
 }
 
 function getLedgerRef() {
-  return collection(db, 'users', getUserMobile(), 'ledger');
+  return collection(db, 'users', getUserId(), 'ledger');
 }
 
 function getCustomLedgerRef() {
-  return collection(db, 'users', getUserMobile(), 'custom_ledgers');
+  return collection(db, 'users', getUserId(), 'custom_ledgers');
 }
 
 export const useLedgerStore = create<LedgerStore>((set, get) => ({
@@ -83,12 +85,15 @@ export const useLedgerStore = create<LedgerStore>((set, get) => ({
 
   createTransaction: async (txn: Partial<Transaction>) => {
     const now = Timestamp.now();
-    const data = {
+    const rawData = {
       ...txn,
       timestamp: now,
       createdAt: now,
       updatedAt: now,
     };
+    const data = Object.fromEntries(
+      Object.entries(rawData).filter(([, v]) => v !== undefined)
+    );
     const docRef = await addDoc(getLedgerRef(), data);
     const newTxn = { id: docRef.id, ...data } as Transaction;
     set((s) => ({ transactions: [newTxn, ...s.transactions] }));
@@ -270,7 +275,10 @@ export const useLedgerStore = create<LedgerStore>((set, get) => ({
 
   createCustomLedger: async (ledger: Partial<CustomLedger>) => {
     const now = Timestamp.now();
-    const data = { ...ledger, createdAt: now, updatedAt: now };
+    const rawData = { ...ledger, createdAt: now, updatedAt: now };
+    const data = Object.fromEntries(
+      Object.entries(rawData).filter(([, v]) => v !== undefined)
+    );
     const docRef = await addDoc(getCustomLedgerRef(), data);
     set((s) => ({
       customLedgers: [...s.customLedgers, { id: docRef.id, ...data } as CustomLedger],

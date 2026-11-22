@@ -10,8 +10,7 @@ import { DatePickerInput } from '../../../components/ui/DatePickerInput';
 import { SearchableDropdown } from '../../../components/ui/SearchableDropdown';
 import * as Location from 'expo-location';
 import { SUPPORTED_LANGUAGES } from '../../../shared/locales/i18n';
-import { INDIAN_STATES } from '../../../shared/data/indianStates';
-import { INDIAN_DISTRICTS } from '../../../shared/data/indianDistricts';
+import { geoService } from '../../../shared/services/geoService';
 import { fetchDistrictData, DistrictData } from '../../../shared/services/indiaPostalService';
 import { MapPin } from 'lucide-react-native';
 import Svg, { Path, Defs, LinearGradient, Stop } from 'react-native-svg';
@@ -31,6 +30,7 @@ export function RegisterScreen({ navigation, route }: any) {
     mobileNumber: passedMobile,
     otp: '',
     fullName: '',
+    country: 'India',
     village: '',
     taluka: '',
     district: '',
@@ -48,14 +48,34 @@ export function RegisterScreen({ navigation, route }: any) {
   const [formError, setFormError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [districtData, setDistrictData] = useState<DistrictData>({ talukas: [], pincodes: [], pincodesByTaluka: {}, villagesByTaluka: {} });
+  const [talukaOptions, setTalukaOptions] = useState<string[]>([]);
+  const [villageOptions, setVillageOptions] = useState<string[]>([]);
   const [locationLoading, setLocationLoading] = useState(false);
   const [districtLoading, setDistrictLoading] = useState(false);
+  const [talukaLoading, setTalukaLoading] = useState(false);
+  const [villageLoading, setVillageLoading] = useState(false);
 
   const updateForm = (key: string, value: any) => setForm((f) => ({ ...f, [key]: value }));
 
-  const stateDistricts = useMemo(() => {
-    return INDIAN_DISTRICTS[form.state] || [];
-  }, [form.state]);
+  const adminLabels = useMemo(() => {
+    return geoService.getCountryLabels(form.country);
+  }, [form.country]);
+
+  const countryLevels = useMemo(() => {
+    return geoService.getCountryLevelsCount(form.country);
+  }, [form.country]);
+
+  const countryOptions = useMemo(() => {
+    return geoService.getCountryNames();
+  }, []);
+
+  const stateOptions = useMemo(() => {
+    return geoService.getStates(form.country);
+  }, [form.country]);
+
+  const districtOptions = useMemo(() => {
+    return geoService.getDistricts(form.country, form.state);
+  }, [form.country, form.state]);
 
   const filteredPincodes = useMemo(() => {
     if (form.taluka && districtData.pincodesByTaluka[form.taluka]) {
@@ -64,30 +84,62 @@ export function RegisterScreen({ navigation, route }: any) {
     return districtData.pincodes;
   }, [form.taluka, districtData]);
 
-  const filteredVillages = useMemo(() => {
-    if (form.taluka && districtData.villagesByTaluka[form.taluka]) {
-      return districtData.villagesByTaluka[form.taluka];
-    }
-    return [];
-  }, [form.taluka, districtData]);
+  const handleCountrySelect = (country: string) => {
+    setForm((f) => ({ ...f, country, state: '', district: '', taluka: '', pincode: '', village: '' }));
+    setDistrictData({ talukas: [], pincodes: [], pincodesByTaluka: {}, villagesByTaluka: {} });
+    setTalukaOptions([]);
+    setVillageOptions([]);
+  };
 
   const handleStateSelect = (state: string) => {
     setForm((f) => ({ ...f, state, district: '', taluka: '', pincode: '', village: '' }));
     setDistrictData({ talukas: [], pincodes: [], pincodesByTaluka: {}, villagesByTaluka: {} });
+    setTalukaOptions([]);
+    setVillageOptions([]);
   };
 
   const handleDistrictSelect = async (district: string) => {
     setForm((f) => ({ ...f, district, taluka: '', pincode: '', village: '' }));
     setDistrictData({ talukas: [], pincodes: [], pincodesByTaluka: {}, villagesByTaluka: {} });
+    setTalukaOptions([]);
+    setVillageOptions([]);
     if (!district.trim()) return;
+
     setDistrictLoading(true);
-    const data = await fetchDistrictData(district);
-    setDistrictData(data);
-    setDistrictLoading(false);
+    setTalukaLoading(true);
+
+    try {
+      const [talukas, postalData] = await Promise.all([
+        geoService.getTalukas(form.country, form.state, district),
+        form.country.toLowerCase() === 'india' ? fetchDistrictData(district) : Promise.resolve(null),
+      ]);
+
+      setTalukaOptions(talukas);
+      if (postalData) {
+        setDistrictData(postalData);
+      }
+    } catch {
+      // Keep empty if failed
+    } finally {
+      setDistrictLoading(false);
+      setTalukaLoading(false);
+    }
   };
 
-  const handleTalukaSelect = (taluka: string) => {
-    setForm((f) => ({ ...f, taluka, pincode: '', village: '' }));
+  const handleTalukaSelect = async (taluka: string) => {
+    setForm((f) => ({ ...f, taluka, village: '' }));
+    setVillageOptions([]);
+    if (!taluka.trim()) return;
+
+    setVillageLoading(true);
+    try {
+      const villages = await geoService.getVillages(form.country, form.state, form.district, taluka);
+      setVillageOptions(villages);
+    } catch {
+      // Keep empty if failed
+    } finally {
+      setVillageLoading(false);
+    }
   };
 
   const handleDetectLocation = async () => {
@@ -257,38 +309,49 @@ export function RegisterScreen({ navigation, route }: any) {
               )}
 
               <SearchableDropdown
-                label={t('state')}
-                placeholder={t('selectState')}
-                value={form.state}
-                options={INDIAN_STATES}
-                onSelect={handleStateSelect}
+                label={t('country') || 'Country'}
+                placeholder={t('selectCountry') || 'Select Country'}
+                value={form.country}
+                options={countryOptions}
+                onSelect={handleCountrySelect}
               />
 
               <SearchableDropdown
-                label={t('district')}
-                placeholder={t('selectDistrict')}
+                label={adminLabels.level1}
+                placeholder={adminLabels.selectLevel1}
+                value={form.state}
+                options={stateOptions}
+                onSelect={handleStateSelect}
+                disabled={!form.country}
+              />
+
+              <SearchableDropdown
+                label={adminLabels.level2}
+                placeholder={adminLabels.selectLevel2}
                 value={form.district}
-                options={stateDistricts}
+                options={districtOptions}
                 onSelect={handleDistrictSelect}
                 loading={districtLoading}
                 disabled={!form.state}
                 allowCustom
               />
 
-              <SearchableDropdown
-                label={t('taluka')}
-                placeholder={t('selectTaluka')}
-                value={form.taluka}
-                options={districtData.talukas}
-                onSelect={handleTalukaSelect}
-                disabled={!form.district}
-                loading={districtLoading}
-                allowCustom
-              />
+              {countryLevels >= 3 && (
+                <SearchableDropdown
+                  label={adminLabels.level3}
+                  placeholder={adminLabels.selectLevel3}
+                  value={form.taluka}
+                  options={talukaOptions.length > 0 ? talukaOptions : districtData.talukas}
+                  onSelect={handleTalukaSelect}
+                  disabled={!form.district}
+                  loading={talukaLoading || districtLoading}
+                  allowCustom
+                />
+              )}
 
               <SearchableDropdown
-                label={t('pincode')}
-                placeholder={t('selectPincode')}
+                label={adminLabels.postalCode}
+                placeholder={adminLabels.selectPostalCode}
                 value={form.pincode}
                 options={filteredPincodes}
                 onSelect={(v) => updateForm('pincode', v)}
@@ -296,15 +359,18 @@ export function RegisterScreen({ navigation, route }: any) {
                 allowCustom
               />
 
-              <SearchableDropdown
-                label={t('village')}
-                placeholder={t('selectVillage')}
-                value={form.village}
-                options={filteredVillages}
-                onSelect={(v) => updateForm('village', v)}
-                disabled={!form.taluka}
-                allowCustom
-              />
+              {countryLevels >= 4 && (
+                <SearchableDropdown
+                  label={adminLabels.level4}
+                  placeholder={adminLabels.selectLevel4}
+                  value={form.village}
+                  options={villageOptions}
+                  onSelect={(v) => updateForm('village', v)}
+                  disabled={!form.taluka}
+                  loading={villageLoading}
+                  allowCustom
+                />
+              )}
 
               {fieldErrors.location ? (
                 <Text style={{ color: colors.destructive, fontSize: fontSizes.sm, marginBottom: 8 }}>{fieldErrors.location}</Text>

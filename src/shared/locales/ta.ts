@@ -52,6 +52,8 @@ export default {
   profileDetails: 'சுயவிவர விவரங்கள்',
   preferences: 'விருப்பத்தேர்வுகள்',
   fullName: 'முழு பெயர்',
+  country: 'நாடு',
+  selectCountry: 'நாட்டைத் தேர்ந்தெடுக்கவும்',
   village: 'கிராமம்',
   taluka: 'வட்டம்',
   district: 'மாவட்டம்',
