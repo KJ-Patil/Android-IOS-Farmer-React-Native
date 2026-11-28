@@ -20,19 +20,21 @@ import { ScreenLayout } from '../../../components/layout/ScreenLayout';
 import { Card } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
-import { Sparkles, Edit3, Check, Crown, Star, Zap } from 'lucide-react-native';
+import { Sparkles, Edit3, Check, Crown, Star, Zap, ShieldCheck, CheckCircle2, Clock } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SUPPORTED_LANGUAGES } from '../../../shared/locales/i18n';
 import { useLocalizedFormat } from '../../../shared/hooks/useLocalizedFormat';
 import { fontSizes } from '../../../shared/utils/typography';
+import { MEMBERSHIP_CONFIG } from '../../../shared/config/membershipConfig';
 
 export function SettingsScreen() {
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
-  const { user, signOut, updateProfile, isLoading } = useAuthStore();
+  const { user, signOut, updateProfile, isLoading, getRemainingTrialDays } = useAuthStore();
   const { theme, setTheme } = useThemeStore();
   const { fmtCurrency, toNative } = useLocalizedFormat();
   const insets = useSafeAreaInsets();
+  const remainingTrialDays = getRemainingTrialDays();
   // Profile Edit modal state
   const [editOpen, setEditOpen] = useState(false);
   const [fullName, setFullName] = useState(user?.fullName || '');
@@ -258,114 +260,93 @@ export function SettingsScreen() {
           </View>
         </Card>
 
-        {/* Subscription Plans */}
+        {/* Membership & Subscription */}
         <Card style={{ marginTop: 12 }} padding={16}>
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
-            {t('subscriptionPlan') || 'Subscription Plan'}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+            <Text style={[styles.sectionTitle, { color: colors.foreground, marginBottom: 0 }]}>
+              {t('farmerLedgerMembership') || 'FarmerLedger Membership'}
+            </Text>
+            {user?.subscriptionStatus === 'active' ? (
+              <View style={[styles.activeBadge, { backgroundColor: '#16A34A' }]}>
+                <CheckCircle2 color="#FFF" size={12} />
+                <Text style={{ color: '#FFF', fontSize: fontSizes.xs, fontWeight: '700', marginLeft: 4 }}>
+                  {t('paidActive') || 'Paid Active'}
+                </Text>
+              </View>
+            ) : user?.subscriptionStatus === 'trial' ? (
+              <View style={[styles.activeBadge, { backgroundColor: colors.primary }]}>
+                <Sparkles color="#FFF" size={12} />
+                <Text style={{ color: '#FFF', fontSize: fontSizes.xs, fontWeight: '700', marginLeft: 4 }}>
+                  {t('freeTrialActive') || '21-Day Free Trial'}
+                </Text>
+              </View>
+            ) : (
+              <View style={[styles.activeBadge, { backgroundColor: colors.destructive }]}>
+                <Text style={{ color: '#FFF', fontSize: fontSizes.xs, fontWeight: '700' }}>
+                  {t('expired') || 'Expired'}
+                </Text>
+              </View>
+            )}
+          </View>
+
           <Text style={{ color: colors.mutedFg, fontSize: fontSizes.sm, marginBottom: 14 }}>
-            {t('choosePlanDesc') || 'Choose a plan that suits your farming needs'}
+            {user?.subscriptionStatus === 'active'
+              ? (t('membershipActiveDesc') || 'Your ₹49 membership is active. All farm and financial data is securely preserved.')
+              : (t('trialStatusDesc') || 'Enjoy full access during your 21-day free trial. All records will be preserved.')}
           </Text>
 
-          {/* Free Tier */}
-          <TouchableOpacity
-            onPress={() => {
-              updateProfile({ membershipType: 'free' });
-              Alert.alert(t('success'), t('planUpdated') || 'Plan updated successfully');
-            }}
-            style={[
-              styles.planCard,
-              {
-                borderColor: user?.membershipType === 'free' || !user?.membershipType ? colors.primary : colors.border,
-                backgroundColor: user?.membershipType === 'free' || !user?.membershipType ? colors.primary + '08' : colors.card,
-              },
-            ]}
-            activeOpacity={0.7}
-          >
-            <View style={[styles.planIcon, { backgroundColor: colors.surfaceNeutral }]}>
-              <Star color={colors.mutedFg} size={20} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: colors.foreground, fontSize: fontSizes.base, fontWeight: '700' }}>
-                {t('free')}
-              </Text>
-              <Text style={{ color: colors.mutedFg, fontSize: fontSizes.sm, marginTop: 2 }}>
-                {t('freeFeatures') || 'Basic features, limited reports'}
-              </Text>
-            </View>
-            <View style={{ alignItems: 'flex-end' }}>
-              <Text style={{ color: colors.primary, fontSize: fontSizes.md, fontWeight: '800' }}>
-                {t('free') || 'Free'}
-              </Text>
-              {(user?.membershipType === 'free' || !user?.membershipType) && (
-                <View style={[styles.activeBadge, { backgroundColor: colors.primary }]}>
-                  <Check color="#FFF" size={10} />
-                  <Text style={{ color: '#FFF', fontSize: fontSizes.xs, fontWeight: '700', marginLeft: 2 }}>{t('active') || 'Active'}</Text>
-                </View>
-              )}
-            </View>
-          </TouchableOpacity>
-
-          {/* Gold Tier */}
+          {/* Current Status Box */}
           <View
             style={[
               styles.planCard,
               {
-                borderColor: colors.border,
-                backgroundColor: colors.card,
-                opacity: 0.7,
+                borderColor: user?.subscriptionStatus === 'active' ? '#16A34A' : colors.primary,
+                backgroundColor: user?.subscriptionStatus === 'active' ? '#16A34A10' : colors.primary + '0a',
               },
             ]}
           >
-            <View style={[styles.planIcon, { backgroundColor: colors.surfaceWarning }]}>
-              <Crown color={colors.warning} size={20} />
+            <View
+              style={[
+                styles.planIcon,
+                { backgroundColor: user?.subscriptionStatus === 'active' ? '#16A34A20' : colors.primary + '20' },
+              ]}
+            >
+              {user?.subscriptionStatus === 'active' ? (
+                <ShieldCheck color="#16A34A" size={20} />
+              ) : (
+                <Clock color={colors.primary} size={20} />
+              )}
             </View>
+
             <View style={{ flex: 1 }}>
               <Text style={{ color: colors.foreground, fontSize: fontSizes.base, fontWeight: '700' }}>
-                {t('gold')}
+                {user?.subscriptionStatus === 'active'
+                  ? (t('completeFarmerPlan') || 'FarmerLedger Full Access')
+                  : `${t('freeTrialActive') || '21-Day Free Trial'} (${toNative(remainingTrialDays)} ${t('daysRemaining') || 'days left'})`}
               </Text>
-              <Text style={{ color: colors.mutedFg, fontSize: fontSizes.sm, marginTop: 2 }}>
-                {t('goldFeatures') || 'Full reports, WhatsApp share, party ledger'}
+              <Text style={{ color: colors.mutedFg, fontSize: fontSizes.xs, marginTop: 2 }}>
+                {user?.subscriptionStatus === 'active'
+                  ? `${t('membershipFee') || 'Membership Fee'}: ${fmtCurrency(MEMBERSHIP_CONFIG.amountInINR)}`
+                  : `${t('membershipFee') || 'Membership Fee'}: ${fmtCurrency(MEMBERSHIP_CONFIG.amountInINR)} ${t('afterTrial') || 'after trial ends'}`}
               </Text>
-            </View>
-            <View style={{ alignItems: 'flex-end' }}>
-              <Text style={{ color: colors.warning, fontSize: fontSizes.md, fontWeight: '800' }}>{fmtCurrency(50)}</Text>
-              <Text style={{ color: colors.mutedFg, fontSize: fontSizes.sm }}>/{t('month') || 'month'}</Text>
-              <View style={[styles.activeBadge, { backgroundColor: colors.mutedFg }]}>
-                <Text style={{ color: '#FFF', fontSize: fontSizes.xs, fontWeight: '700' }}>{t('comingSoon') || 'Coming Soon'}</Text>
-              </View>
             </View>
           </View>
 
-          {/* Premium Tier */}
+          {/* Reassurance Banner */}
           <View
-            style={[
-              styles.planCard,
-              {
-                borderColor: colors.border,
-                backgroundColor: colors.card,
-                opacity: 0.7,
-              },
-            ]}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              backgroundColor: colors.surfaceNeutral || '#F3F4F6',
+              padding: 10,
+              borderRadius: 10,
+              marginTop: 10,
+            }}
           >
-            <View style={[styles.planIcon, { backgroundColor: colors.surfacePurple }]}>
-              <Zap color={colors.surfacePurpleText} size={20} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: colors.foreground, fontSize: fontSizes.base, fontWeight: '700' }}>
-                {t('premium')}
-              </Text>
-              <Text style={{ color: colors.mutedFg, fontSize: fontSizes.sm, marginTop: 2 }}>
-                {t('premiumFeatures') || 'AI insights, priority support, all features'}
-              </Text>
-            </View>
-            <View style={{ alignItems: 'flex-end' }}>
-              <Text style={{ color: colors.surfacePurpleText, fontSize: fontSizes.md, fontWeight: '800' }}>{fmtCurrency(90)}</Text>
-              <Text style={{ color: colors.mutedFg, fontSize: fontSizes.sm }}>/{t('month') || 'month'}</Text>
-              <View style={[styles.activeBadge, { backgroundColor: colors.mutedFg }]}>
-                <Text style={{ color: '#FFF', fontSize: fontSizes.xs, fontWeight: '700' }}>{t('comingSoon') || 'Coming Soon'}</Text>
-              </View>
-            </View>
+            <ShieldCheck size={16} color={colors.primary} />
+            <Text style={{ color: colors.mutedFg, fontSize: fontSizes.xs, marginLeft: 8, flex: 1 }}>
+              {t('dataSafeDesc') || 'All your plots, crops, ledger entries, and documents remain 100% safe and preserved.'}
+            </Text>
           </View>
         </Card>
 

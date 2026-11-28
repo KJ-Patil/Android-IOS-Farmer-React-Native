@@ -39,6 +39,7 @@ import {
   MapPin,
   Navigation,
   Search as SearchIcon,
+  Sparkles,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fontSizes } from '../../../shared/utils/typography';
@@ -105,6 +106,8 @@ export function DashboardScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
 
   const user = useAuthStore((s) => s.user);
+  const getRemainingTrialDays = useAuthStore((s) => s.getRemainingTrialDays);
+  const remainingTrialDays = getRemainingTrialDays();
   const { transactions, fetchTransactions } = useLedgerStore();
   const { plots, fetchPlots, crops, fetchCrops } = usePlotStore();
   const { farms, fetchFarms } = useNotebookFarmStore();
@@ -442,6 +445,22 @@ export function DashboardScreen({ navigation }: any) {
         </LinearGradient>
 
         <View style={styles.contentPadding}>
+          {user?.subscriptionStatus === 'trial' && (
+            <View style={[styles.trialBanner, { backgroundColor: colors.primary + '12', borderColor: colors.primary + '35' }]}>
+              <View style={[styles.trialBannerIconWrap, { backgroundColor: colors.primary + '20' }]}>
+                <Sparkles size={20} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1, marginLeft: 10 }}>
+                <Text style={[styles.trialBannerTitle, { color: colors.primary }]}>
+                  {t('freeTrialActive') || '21-Day Free Trial'}: {toNative(remainingTrialDays)} {t('daysRemaining') || 'days remaining'}
+                </Text>
+                <Text style={[styles.trialBannerSubtitle, { color: colors.mutedFg }]}>
+                  {t('trialEnjoyFullAccess') || 'All features unlocked • ₹49 membership fee after trial'}
+                </Text>
+              </View>
+            </View>
+          )}
+
           {/* KPI Grid: Revenue & Expenses */}
           <View style={styles.kpiGrid}>
             <View style={[styles.kpiCard, { backgroundColor: colors.card }]}>
@@ -1127,5 +1146,28 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.xs,
     fontWeight: '800',
     letterSpacing: 0.2,
+  },
+  trialBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginBottom: 14,
+  },
+  trialBannerIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  trialBannerTitle: {
+    fontSize: fontSizes.sm,
+    fontWeight: '700',
+  },
+  trialBannerSubtitle: {
+    fontSize: fontSizes.xs,
+    marginTop: 2,
   },
 });

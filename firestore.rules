@@ -2,20 +2,32 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Allow authenticated users to read and write their own data (by uid or legacy mobile)
-    match /users/{userId} {
-      allow read, write: if request.auth != null && (
+    // Helper function to check if request is authenticated and matches the user ID or legacy alias
+    function isOwner(userId) {
+      return request.auth != null && (
         request.auth.uid == userId ||
         request.auth.token.email == (userId + '@farmerledger.com')
       );
+    }
+
+    // Allow authenticated users to read and write only their own data
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      // Create user: initial registration allows setting initial profile and 21-day trial
+      allow create: if isOwner(userId);
+      // Update user: allows profile and verified updates, while preventing tampering with trial timestamps and account creation date
+      allow update: if isOwner(userId) && (
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['trialStartAt', 'trialEndAt', 'createdAt'])
+      );
+      allow delete: if false; // prevent accidental account deletion
 
       // Subcollections: ledger, custom_ledgers, plots, crops, notebook_farms
       match /{subcollection}/{docId} {
-        allow read, write: if request.auth != null;
+        allow read, write: if isOwner(userId);
 
         // Nested subcollections (e.g. plots/{plotId}/crops/{cropId})
         match /{nestedCollection}/{nestedDocId} {
-          allow read, write: if request.auth != null;
+          allow read, write: if isOwner(userId);
         }
       }
     }

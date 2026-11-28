@@ -213,6 +213,7 @@ export function MoneyInModal({ visible, onClose, plotId, cropId, farmId, farmNam
   const loanNet = parseFloat(sanctionAmount || '0') - parseFloat(processingFee || '0');
 
   const handleSave = async () => {
+    if (loading) return;
     if (!category) { Alert.alert(t('error'), t('selectCategory')); return; }
     setLoading(true);
     if (partyName.trim()) addPartyNameToStorage(partyName.trim());

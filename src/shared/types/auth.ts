@@ -13,6 +13,10 @@ export interface FamilyMember {
   age?: number;
 }
 
+export type MembershipType = 'free' | 'paid' | 'gold' | 'premium';
+export type SubscriptionStatus = 'trial' | 'active' | 'expired' | 'cancelled';
+export type PaymentStatus = 'unpaid' | 'paid' | 'pending' | 'failed';
+
 export interface UserProfile {
   uid: string;
   fullName: string;
@@ -26,7 +30,13 @@ export interface UserProfile {
   pincode: string;
   geoLocation?: { lat: number; lng: number };
   language: 'en' | 'hi' | 'mr' | 'te' | 'ta' | 'kn' | 'bn' | 'gu' | 'ml' | 'pa' | 'od';
-  membershipType: 'free' | 'gold' | 'premium';
+  membershipType: MembershipType;
+  trialStartAt?: Timestamp;
+  trialEndAt?: Timestamp;
+  subscriptionStatus?: SubscriptionStatus;
+  paymentStatus?: PaymentStatus;
+  paidUntil?: Timestamp | null;
+  paymentReference?: string | null;
   profilePhoto?: string;
   alternateMobile?: string;
   dateOfBirth?: string;

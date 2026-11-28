@@ -12,6 +12,7 @@ import { auth, db } from '../services/firebase';
 import { Plot, Crop } from '../types/plot';
 import { useAuthStore } from './useAuthStore';
 import { logger } from '../services/logger';
+import { registerAuthCleanup } from '../utils/authCleanup';
 
 interface PlotStore {
   plots: Plot[];
@@ -28,6 +29,7 @@ interface PlotStore {
   deleteCrop: (plotId: string, cropId: string) => Promise<void>;
   getPlotRemainingArea: (plotId: string) => number;
   isDuplicateGatNumber: (gatNumber: string, excludeId?: string) => boolean;
+  resetPlots: () => void;
 }
 
 function getUserId(): string {
@@ -50,6 +52,8 @@ export const usePlotStore = create<PlotStore>((set, get) => ({
   plots: [],
   crops: {},
   isLoading: false,
+
+  resetPlots: () => set({ plots: [], crops: {}, isLoading: false }),
 
   fetchPlots: async () => {
     set({ isLoading: true });
@@ -237,3 +241,7 @@ export const usePlotStore = create<PlotStore>((set, get) => ({
     );
   },
 }));
+
+registerAuthCleanup(() => {
+  usePlotStore.getState().resetPlots();
+});

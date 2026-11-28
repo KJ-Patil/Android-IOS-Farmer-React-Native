@@ -13,6 +13,7 @@ import { auth, db } from '../services/firebase';
 import { Transaction, CustomLedger, PaymentRecord } from '../types/ledger';
 import { useAuthStore } from './useAuthStore';
 import { logger } from '../services/logger';
+import { registerAuthCleanup } from '../utils/authCleanup';
 
 interface LedgerStore {
   transactions: Transaction[];
@@ -31,6 +32,7 @@ interface LedgerStore {
   createCustomLedger: (ledger: Partial<CustomLedger>) => Promise<void>;
   deleteCustomLedger: (id: string) => Promise<void>;
   seedDefaultLedgers: () => Promise<void>;
+  resetLedger: () => void;
 }
 
 const DEFAULT_LEDGERS: Partial<CustomLedger>[] = [
@@ -63,6 +65,8 @@ export const useLedgerStore = create<LedgerStore>((set, get) => ({
   transactions: [],
   customLedgers: [],
   isLoading: false,
+
+  resetLedger: () => set({ transactions: [], customLedgers: [], isLoading: false }),
 
   fetchTransactions: async () => {
     set({ isLoading: true });
@@ -299,3 +303,7 @@ export const useLedgerStore = create<LedgerStore>((set, get) => ({
     }
   },
 }));
+
+registerAuthCleanup(() => {
+  useLedgerStore.getState().resetLedger();
+});

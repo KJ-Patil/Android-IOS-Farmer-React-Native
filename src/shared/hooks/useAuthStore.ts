@@ -24,6 +24,12 @@ import { auth, db } from '../services/firebase';
 import { UserProfile } from '../types/auth';
 import { logger } from '../services/logger';
 import { useAppStore } from './useAppStore';
+import { executeAuthCleanup } from '../utils/authCleanup';
+import {
+  MEMBERSHIP_CONFIG,
+  calculateRemainingTrialDays,
+  checkIsSubscriptionLocked,
+} from '../config/membershipConfig';
 
 const USER_CACHE_KEY = 'farmer_active_user';
 
@@ -91,6 +97,9 @@ interface AuthStore {
   setGuestLanguage: (lang: 'en' | 'mr') => void;
   clearError: () => void;
   fetchUserProfile: (uid: string) => Promise<UserProfile | null>;
+  getRemainingTrialDays: () => number;
+  isSubscriptionLocked: () => boolean;
+  verifyAndActivateMembership: (paymentReference: string) => Promise<boolean>;
 }
 
 export const useAuthStore = create<AuthStore>((set, get) => ({
@@ -144,6 +153,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       } else {
         // Clear cached profile when Firebase reports user is signed out
         await clearCachedUser();
+        executeAuthCleanup();
         set({
           user: null,
           firebaseUser: null,
@@ -160,7 +170,34 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     try {
       const docSnap = await getDoc(docRef);
       if (docSnap.exists()) {
-        return { ...docSnap.data(), uid: docSnap.id } as UserProfile;
+        const rawData = docSnap.data();
+        const createdAt = rawData.createdAt || Timestamp.now();
+        const trialStartAt = rawData.trialStartAt || createdAt;
+        const trialDaysMs = MEMBERSHIP_CONFIG.trialDurationDays * 24 * 60 * 60 * 1000;
+        const trialEndAt = rawData.trialEndAt || Timestamp.fromMillis(
+          (trialStartAt.toMillis ? trialStartAt.toMillis() : Date.now()) + trialDaysMs
+        );
+
+        let subscriptionStatus = rawData.subscriptionStatus;
+        if (!subscriptionStatus) {
+          if (rawData.paymentStatus === 'paid') {
+            subscriptionStatus = 'active';
+          } else if (Date.now() > (trialEndAt.toMillis ? trialEndAt.toMillis() : Date.now())) {
+            subscriptionStatus = 'expired';
+          } else {
+            subscriptionStatus = 'trial';
+          }
+        }
+
+        return {
+          ...rawData,
+          uid: docSnap.id,
+          trialStartAt,
+          trialEndAt,
+          subscriptionStatus,
+          paymentStatus: rawData.paymentStatus || 'unpaid',
+          membershipType: rawData.membershipType || (subscriptionStatus === 'active' ? 'paid' : 'free'),
+        } as UserProfile;
       }
     } catch (err: any) {
       logger.warn('fetchUserProfile by uid error:', err);
@@ -174,7 +211,22 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         const legacySnap = await getDoc(legacyRef);
         if (legacySnap.exists()) {
           const legacyData = legacySnap.data() as UserProfile;
-          const migratedProfile: UserProfile = { ...legacyData, uid };
+          const createdAt = legacyData.createdAt || Timestamp.now();
+          const trialStartAt = legacyData.trialStartAt || createdAt;
+          const trialDaysMs = MEMBERSHIP_CONFIG.trialDurationDays * 24 * 60 * 60 * 1000;
+          const trialEndAt = legacyData.trialEndAt || Timestamp.fromMillis(
+            (trialStartAt.toMillis ? trialStartAt.toMillis() : Date.now()) + trialDaysMs
+          );
+
+          const migratedProfile: UserProfile = {
+            ...legacyData,
+            uid,
+            trialStartAt,
+            trialEndAt,
+            subscriptionStatus: legacyData.subscriptionStatus || 'trial',
+            paymentStatus: legacyData.paymentStatus || 'unpaid',
+            membershipType: legacyData.membershipType || 'free',
+          };
           try {
             await setDoc(docRef, migratedProfile);
           } catch {}
@@ -289,6 +341,9 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         .slice(-10);
 
       const now = Timestamp.now();
+      const trialDaysMs = MEMBERSHIP_CONFIG.trialDurationDays * 24 * 60 * 60 * 1000;
+      const trialEndAt = Timestamp.fromMillis(now.toMillis() + trialDaysMs);
+
       const userProfile: UserProfile = {
         uid,
         fullName: profile.fullName || '',
@@ -302,7 +357,13 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         pincode: profile.pincode || '',
         ...(profile.geoLocation ? { geoLocation: profile.geoLocation } : {}),
         language: profile.language || 'en',
-        membershipType: profile.membershipType || 'free',
+        membershipType: 'free',
+        trialStartAt: now,
+        trialEndAt,
+        subscriptionStatus: 'trial',
+        paymentStatus: 'unpaid',
+        paidUntil: null,
+        paymentReference: null,
         profilePhoto: profile.profilePhoto || '',
         alternateMobile: profile.alternateMobile || '',
         dateOfBirth: profile.dateOfBirth || '',
@@ -327,6 +388,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     set({ isLoading: true });
     try {
       await clearCachedUser();
+      executeAuthCleanup();
       await firebaseSignOut(auth);
       set({
         user: null,
@@ -464,4 +526,52 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   },
 
   clearError: () => set({ error: null }),
+
+  getRemainingTrialDays: () => {
+    const user = get().user;
+    if (!user) return 0;
+    return calculateRemainingTrialDays(user.trialEndAt);
+  },
+
+  isSubscriptionLocked: () => {
+    const user = get().user;
+    return checkIsSubscriptionLocked(user);
+  },
+
+  verifyAndActivateMembership: async (paymentReference: string) => {
+    set({ isLoading: true, error: null });
+    try {
+      const user = get().user;
+      if (!user) throw new Error('No user logged in');
+      const now = Timestamp.now();
+      const paidDurationMs = MEMBERSHIP_CONFIG.paidDurationDays * 24 * 60 * 60 * 1000;
+      const paidUntil = Timestamp.fromMillis(now.toMillis() + paidDurationMs);
+
+      const updates: Partial<UserProfile> = {
+        membershipType: 'paid',
+        subscriptionStatus: 'active',
+        paymentStatus: 'paid',
+        paidUntil,
+        paymentReference,
+        updatedAt: now,
+      };
+
+      const docRef = doc(db, 'users', user.uid);
+      await updateDoc(docRef, updates);
+
+      const updatedUser: UserProfile = {
+        ...user,
+        ...updates,
+      };
+
+      await saveCachedUser(updatedUser);
+      set({ user: updatedUser, isLoading: false });
+      logger.info('Membership activated successfully for user:', user.uid);
+      return true;
+    } catch (err: any) {
+      logger.error('Failed to activate membership:', err);
+      set({ error: err.message, isLoading: false });
+      return false;
+    }
+  },
 }));

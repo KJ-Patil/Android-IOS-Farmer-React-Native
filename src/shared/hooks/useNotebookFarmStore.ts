@@ -11,6 +11,7 @@ import {
 import { auth, db } from '../services/firebase';
 import { useAuthStore } from './useAuthStore';
 import { logger } from '../services/logger';
+import { registerAuthCleanup } from '../utils/authCleanup';
 
 export type FarmType = 'dairy' | 'goat' | 'poultry' | 'fishery' | 'piggery' | 'sericulture' | 'apiary' | 'other';
 
@@ -31,6 +32,7 @@ interface NotebookFarmStore {
   createFarm: (farm: { name: string; type: FarmType; animalCount?: number; notes?: string }) => Promise<void>;
   updateFarm: (id: string, updates: { animalCount?: number; name?: string }) => Promise<void>;
   deleteFarm: (id: string) => Promise<void>;
+  resetFarms: () => void;
 }
 
 function getUserId(): string {
@@ -48,6 +50,8 @@ function getFarmsRef() {
 export const useNotebookFarmStore = create<NotebookFarmStore>((set, get) => ({
   farms: [],
   isLoading: false,
+
+  resetFarms: () => set({ farms: [], isLoading: false }),
 
   fetchFarms: async () => {
     set({ isLoading: true });
@@ -95,3 +99,7 @@ export const useNotebookFarmStore = create<NotebookFarmStore>((set, get) => ({
     set((s) => ({ farms: s.farms.filter((f) => f.id !== id) }));
   },
 }));
+
+registerAuthCleanup(() => {
+  useNotebookFarmStore.getState().resetFarms();
+});

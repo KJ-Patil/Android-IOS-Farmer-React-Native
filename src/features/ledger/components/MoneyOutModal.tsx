@@ -278,6 +278,7 @@ export function MoneyOutModal({ visible, onClose, initialData, plotId, cropId, f
   };
 
   const handleSave = async () => {
+    if (loading) return;
     if (!selectedCategory) { Alert.alert(t('error'), t('selectCategory')); return; }
     const amt = parseFloat(amount || '0');
     if (amt <= 0) { Alert.alert(t('error'), t('enterValidAmount')); return; }

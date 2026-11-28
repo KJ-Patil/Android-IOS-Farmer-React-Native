@@ -1,0 +1,300 @@
+================================================================================
+FARMERLEDGER MOBILE APP - COMPUTE SECURITY AUDIT & REMEDIATION REPORT
+================================================================================
+Application:       FarmerLedger Mobile App (farmerledgerrn)
+Stack:             React Native 0.88.1 | Expo SDK 58.0.23 | Firebase Web SDK 13.0.0
+Target Platforms:  Android & iOS
+Audit Date:        November 2026
+Audit Scope:       Cloud Firestore, Firebase Storage, Offline Storage,
+                   Multi-Device Synchronization, Data Leakage, Authorization,
+                   and Mobile Client Security.
+Note:              WhatsApp OTP & Meta integrations excluded per specification.
+================================================================================
+
+--------------------------------------------------------------------------------
+1. CURRENT ARCHITECTURE OVERVIEW
+--------------------------------------------------------------------------------
+The application is a client-heavy architecture communicating directly with Google
+Cloud Firestore without an intermediary backend server or Firebase Cloud Functions:
+
+1. State Layer:
+   - Zustand stores manage in-memory application state:
+     * useAuthStore (user profile, authentication status)
+     * usePlotStore (plots, crops)
+     * useLedgerStore (transactions, custom ledgers, payment tracking)
+     * useNotebookFarmStore (dairy, poultry, goat, livestock farms)
+     * useAlarmStore (scheduled reminder alerts)
+     * useAppStore (network connection monitoring)
+
+2. Storage Layer:
+   - expo-secure-store: Caches active UserProfile JSON (excluding base64 photo).
+   - AsyncStorage (unencrypted): Stores Firebase Auth session tokens, party names
+     (@farmer_party_names), custom income/expense categories, and GPS locations.
+   - Cloud Firestore: Primary cloud database storing:
+     * /users/{userId} (root user documents)
+     * /users/{userId}/ledger/{transactionId}
+     * /users/{userId}/custom_ledgers/{ledgerId}
+     * /users/{userId}/plots/{plotId}
+     * /users/{userId}/plots/{plotId}/crops/{cropId}
+     * /users/{userId}/notebook_farms/{farmId}
+
+3. Cloud Storage:
+   - Firebase Storage is initialized in firebase.ts but lacks security rules
+     and has no active upload/download pipeline.
+
+
+--------------------------------------------------------------------------------
+2. VULNERABILITY SUMMARY & SEVERITY MATRIX
+--------------------------------------------------------------------------------
+| #  | Category                                   | Severity    | Primary Files
+|----|--------------------------------------------|-------------|----------------------------
+| 1  | Cross-User Access / IDOR                   | CRITICAL    | firestore.rules
+| 2  | Owner UID Changes & Privilege Escalation   | CRITICAL    | firestore.rules, useAuthStore.ts
+| 3  | Client-Only Ledger Guard Bypass            | HIGH        | useLedgerStore.ts, firestore.rules
+| 4  | Data Leakage on Logout / Account Switch    | CRITICAL    | useAuthStore.ts, all stores
+| 5  | Insecure Offline Storage & ADB Extraction   | HIGH        | firebase.ts, AndroidManifest.xml
+| 6  | Duplicate Ledger Transactions (No UUID)    | MEDIUM      | useLedgerStore.ts, Modals
+| 7  | Insecure Multi-Device Sync (LWW Clashes)   | MEDIUM      | usePlotStore.ts, useLedgerStore.ts
+| 8  | Missing Storage Rules & Document Bloat     | MEDIUM      | storage.rules (missing), ledger.ts
+| 9  | Exposed Secrets & Missing App Check        | MEDIUM      | eas.json, firebase.ts
+| 10 | Debug Signing Key in Release Android Build | CRITICAL    | android/app/build.gradle
+
+
+--------------------------------------------------------------------------------
+3. DETAILED VULNERABILITY BREAKDOWN & RECOMMENDED FIXES
+--------------------------------------------------------------------------------
+
+VULNERABILITY 1: Cross-User Access to Plots, Parties, and Ledger (IDOR)
+-----------------------------------------------------------------------
+Severity:    CRITICAL
+Location:    firestore.rules (lines 13-20)
+Root Cause:  The Firestore rules rule for subcollections uses:
+               match /{subcollection}/{docId} {
+                 allow read, write: if request.auth != null;
+               }
+             It does NOT verify that request.auth.uid == userId.
+Impact:      Any authenticated user can read, overwrite, or delete every other
+             farmer's plots, crops, financial transactions, and livestock farms.
+Fix:         Enforce request.auth.uid == userId on all subcollections:
+               match /users/{userId} {
+                 allow read, write: if request.auth != null && request.auth.uid == userId;
+                 match /{subcollection}/{docId} {
+                   allow read, write: if request.auth != null && request.auth.uid == userId;
+                   match /{nestedCollection}/{nestedDocId} {
+                     allow read, write: if request.auth != null && request.auth.uid == userId;
+                   }
+                 }
+               }
+
+
+VULNERABILITY 2: Unauthorized Changes to Owner UID & Subscription Privilege Escalation
+--------------------------------------------------------------------------------------
+Severity:    CRITICAL
+Location:    firestore.rules (lines 6-10), useAuthStore.ts (lines 436-459)
+Root Cause:  updateProfile() in useAuthStore writes arbitrary fields directly to
+             Firestore, and firestore.rules has no field-level or schema validation.
+Impact:      A user can issue an updateDoc call modifying "membershipType" to
+             "gold" or "premium" without payment, or alter "farmerId" and "status".
+Fix:         Enforce field immutability in firestore.rules:
+               allow update: if request.auth != null && request.auth.uid == userId
+                             && (!request.resource.data.diff(resource.data).affectedKeys()
+                                .hasAny(['uid', 'membershipType', 'status', 'farmerId', 'createdAt']));
+
+
+VULNERABILITY 3: Client-Only Ledger Guard Bypass (Locked & Auto-Generated Entries)
+---------------------------------------------------------------------------------
+Severity:    HIGH
+Location:    useLedgerStore.ts (lines 106-113, 142-149), firestore.rules
+Root Cause:  Checks preventing modification or deletion of isLocked or
+             isAutoGenerated entries exist solely in client JavaScript:
+               if (txn.isAutoGenerated) return;
+               if (txn.isLocked) return;
+             Firestore rules have zero awareness of these restrictions.
+Impact:      Direct Firestore calls can delete or tamper with locked audit records
+             or auto-generated loan/installment transactions.
+Fix:         Enforce the lock directly in firestore.rules:
+               match /users/{userId}/ledger/{transactionId} {
+                 allow update, delete: if request.auth != null && request.auth.uid == userId
+                                       && resource.data.isLocked != true
+                                       && resource.data.isAutoGenerated != true;
+               }
+
+
+VULNERABILITY 4: Data Leakage During Logout and Account Switching
+-----------------------------------------------------------------
+Severity:    CRITICAL
+Location:    useAuthStore.ts (lines 326-343), useLedgerStore.ts, usePlotStore.ts,
+             useNotebookFarmStore.ts
+Root Cause:  signOut() only clears the cached user profile and calls firebaseSignOut.
+             It does NOT clear:
+               - useLedgerStore.getState().transactions
+               - usePlotStore.getState().plots / crops
+               - useNotebookFarmStore.getState().farms
+               - AsyncStorage keys (@farmer_party_names, custom categories)
+Impact:      If Farmer A logs out and Farmer B logs in on the same shared device:
+             1. Farmer B immediately sees Farmer A's plots, crops, and ledger balances.
+             2. If offline, Farmer B has full access to Farmer A's financial ledger.
+Fix:         Implement a global resetAppStores() function invoked on signOut() and
+             whenever onAuthStateChanged receives null. Scope local party names
+             to user ID: `@farmer_party_names_${uid}`.
+
+
+VULNERABILITY 5: Insecure Offline Storage & Android ADB Data Extraction
+-----------------------------------------------------------------------
+Severity:    HIGH
+Location:    src/shared/services/firebase.ts (line 26), AndroidManifest.xml (line 17)
+Root Cause:  1. initializeAuth uses getReactNativePersistence(AsyncStorage),
+                storing auth session tokens in unencrypted SQLite.
+             2. android:allowBackup="true" in AndroidManifest.xml allows full
+                application data extraction via USB/ADB.
+Impact:      Connecting a device with USB debugging enabled allows an attacker to
+             extract all session tokens and unencrypted business data via `adb backup`.
+Fix:         1. Set android:allowBackup="false" in AndroidManifest.xml.
+             2. Scope and encrypt local data, keeping sensitive tokens out of
+                unencrypted storage.
+
+
+VULNERABILITY 6: Duplicate Ledger Transactions (Missing Idempotency)
+--------------------------------------------------------------------
+Severity:    MEDIUM
+Location:    useLedgerStore.ts (lines 86-101), MoneyInModal.tsx, MoneyOutModal.tsx
+Root Cause:  addDoc(getLedgerRef(), data) generates a new random Firestore ID on
+             every invocation. Double-tapping Save or network re-transmissions
+             create duplicate transaction entries.
+Impact:      Distorts financial balances, expense tracking, and pending debts.
+Fix:         1. Generate a client-side UUID (e.g., txn_${Date.now()}_${random})
+                when opening the transaction form.
+             2. Use setDoc(doc(getLedgerRef(), txnId), data) instead of addDoc.
+             3. Add button debounce locks in modals.
+
+
+VULNERABILITY 7: Insecure Multi-Device Synchronization (Last-Write-Wins Clashes)
+--------------------------------------------------------------------------------
+Severity:    MEDIUM
+Location:    usePlotStore.ts (line 133), useLedgerStore.ts (line 131)
+Root Cause:  Collections are fetched once via getDocs(). Updates are applied
+             unconditionally with updateDoc() without verifying document version
+             or revision timestamps.
+Impact:      Simultaneous edits from two devices silently overwrite each other,
+             leading to data loss without warning.
+Fix:         Add an updatedAt timestamp check or use Firestore runTransaction()
+             for critical operations like credit settlements.
+
+
+VULNERABILITY 8: Missing Firebase Storage Rules & Attachment Document Bloat
+---------------------------------------------------------------------------
+Severity:    MEDIUM
+Location:    Root directory, src/shared/types/ledger.ts (line 63)
+Root Cause:  1. storage.rules does not exist in the project repository.
+             2. Attachment interface defines `dataUrl: string`, encouraging
+                base64 image storage directly inside Firestore documents.
+Impact:      Storing base64 images inside documents approaches Firestore's 1MB
+             limit; absence of storage rules leaves cloud assets unprotected.
+Fix:         1. Create storage.rules scoping access to request.auth.uid == userId
+                with a 5MB size limit and image/* MIME check.
+             2. Upload bill images to Storage and save only download URLs in Firestore.
+
+
+VULNERABILITY 9: Exposed Credentials & Missing App Check Authorization
+----------------------------------------------------------------------
+Severity:    MEDIUM
+Location:    eas.json (lines 12-18, 26-32), src/shared/services/firebase.ts
+Root Cause:  1. Firebase Web configuration is hardcoded in eas.json.
+             2. Firebase App Check is not enabled.
+Impact:      Automated bots can use the project API keys to interact directly
+             with Firestore endpoints outside the mobile app.
+Fix:         Enable Firebase App Check with Play Integrity (Android) and
+             DeviceCheck (iOS); migrate sensitive credentials to EAS Secrets.
+
+
+VULNERABILITY 10: Android Release Build Signed with Debug Keystore
+------------------------------------------------------------------
+Severity:    CRITICAL
+Location:    android/app/build.gradle (line 115)
+Root Cause:  buildTypes { release { signingConfig signingConfigs.debug } }
+Impact:      Release binaries are signed with the public Android debug key,
+             preventing Google Play Store upload and allowing APK tampering.
+Fix:         Configure a production release keystore via Gradle properties or
+             EAS managed credentials.
+
+
+--------------------------------------------------------------------------------
+4. FILES REQUIRING MODIFICATION
+--------------------------------------------------------------------------------
+1. firestore.rules
+   - Lines 6-21: Fix IDOR, enforce subcollection isolation, protect system fields.
+
+2. storage.rules (New file)
+   - Enforce user-scoped access rules for Cloud Storage.
+
+3. src/shared/hooks/useAuthStore.ts
+   - Lines 326-343: Trigger global store reset on signOut().
+   - Lines 436-459: Sanitize updateProfile() payloads.
+
+4. src/shared/hooks/useLedgerStore.ts
+   - Lines 62-101: Add reset action, client-generated UUID for setDoc.
+   - Lines 139-163: Transactional cascade delete.
+
+5. src/shared/hooks/usePlotStore.ts & useNotebookFarmStore.ts
+   - Add store reset actions called on logout.
+
+6. src/features/ledger/components/MoneyInModal.tsx & MoneyOutModal.tsx
+   - Scope local storage party names to active user UID.
+   - Implement double-tap submission lock.
+
+7. android/app/src/main/AndroidManifest.xml
+   - Line 17: Set android:allowBackup="false".
+
+8. android/app/build.gradle
+   - Line 115: Configure production release signing config.
+
+
+--------------------------------------------------------------------------------
+5. POTENTIAL RISKS & REGRESSIONS OF PROPOSED CHANGES
+--------------------------------------------------------------------------------
+1. Firestore Permission Denials:
+   - Enforcing request.auth.uid == userId will block any legacy documents
+     keyed by mobileNumber instead of Firebase Auth UID.
+   - Mitigation: Ensure UID migration check runs for legacy records.
+
+2. Logout Store Clearing:
+   - Clearing state on sign-out means an offline user will not see cached
+     records in memory after signing out until re-authenticating.
+   - Mitigation: Correct security behavior to prevent cross-account data leaks.
+
+3. Idempotent UUID Keys:
+   - Switching from addDoc to setDoc with client UUIDs requires generating
+     collision-free IDs.
+   - Mitigation: Combine timestamp and cryptographically secure random bytes.
+
+4. Android Backup Disabled:
+   - Users migrating devices via Google Cloud Auto Backup will not carry over
+     unencrypted AsyncStorage data.
+   - Mitigation: All farm records and user profiles sync securely from Firestore.
+
+
+--------------------------------------------------------------------------------
+6. PHASED IMPLEMENTATION PLAN
+--------------------------------------------------------------------------------
+Phase 1: Critical Cloud Security (Immediate - Zero Client Code Risk)
+  * Update firestore.rules: Enforce subcollection UID ownership, lock system fields.
+  * Create storage.rules with authenticated owner scoping.
+  * Set android:allowBackup="false" in AndroidManifest.xml.
+
+Phase 2: Client Data Leakage & Store Cleanup
+  * Add resetActions to useLedgerStore, usePlotStore, and useNotebookFarmStore.
+  * Hook reset logic into useAuthStore.signOut() and onAuthStateChanged(null).
+  * Scope AsyncStorage party and category keys by user UID.
+
+Phase 3: Financial Integrity & Concurrency Controls
+  * Implement client-side UUID idempotency in createTransaction().
+  * Add immediate debounce locks to Money-In and Money-Out submit buttons.
+  * Add updatedAt verification on transaction update operations.
+
+Phase 4: Production Build & Credential Hardening
+  * Configure production release signing in android/app/build.gradle.
+  * Move API keys from eas.json into EAS Secrets.
+
+================================================================================
+END OF SECURITY AUDIT REPORT
+================================================================================
