@@ -3,15 +3,16 @@ import {
   collection,
   doc,
   getDocs,
-  addDoc,
+  setDoc,
   updateDoc,
   deleteDoc,
   Timestamp,
   writeBatch,
+  runTransaction,
 } from 'firebase/firestore';
-import { auth, db } from '../services/firebase';
+import { db } from '../services/firebase';
 import { Transaction, CustomLedger, PaymentRecord } from '../types/ledger';
-import { useAuthStore } from './useAuthStore';
+import { getActiveUserId } from './useAuthStore';
 import { logger } from '../services/logger';
 import { registerAuthCleanup } from '../utils/authCleanup';
 
@@ -45,20 +46,12 @@ const DEFAULT_LEDGERS: Partial<CustomLedger>[] = [
   { name: 'Loan Ledger', nameMr: 'कर्ज खातेवही', type: 'both' },
 ];
 
-function getUserId(): string {
-  const currentUid = auth.currentUser?.uid || useAuthStore.getState().firebaseUser?.uid;
-  const user = useAuthStore.getState().user;
-  const id = currentUid || user?.uid || user?.mobileNumber;
-  if (!id) throw new Error('User not authenticated');
-  return id;
-}
-
 function getLedgerRef() {
-  return collection(db, 'users', getUserId(), 'ledger');
+  return collection(db, 'users', getActiveUserId(), 'ledger');
 }
 
 function getCustomLedgerRef() {
-  return collection(db, 'users', getUserId(), 'custom_ledgers');
+  return collection(db, 'users', getActiveUserId(), 'custom_ledgers');
 }
 
 export const useLedgerStore = create<LedgerStore>((set, get) => ({
@@ -98,7 +91,8 @@ export const useLedgerStore = create<LedgerStore>((set, get) => ({
     const data = Object.fromEntries(
       Object.entries(rawData).filter(([, v]) => v !== undefined)
     );
-    const docRef = await addDoc(getLedgerRef(), data);
+    const docRef = doc(getLedgerRef());
+    await setDoc(docRef, data);
     const newTxn = { id: docRef.id, ...data } as Transaction;
     set((s) => ({ transactions: [newTxn, ...s.transactions] }));
     return docRef.id;
@@ -247,17 +241,41 @@ export const useLedgerStore = create<LedgerStore>((set, get) => ({
   },
 
   recordCreditPayment: async (txnId: string, payment) => {
-    const txn = get().transactions.find((t) => t.id === txnId);
-    if (!txn) return;
+    const txnRef = doc(getLedgerRef(), txnId);
     const paymentRecord: PaymentRecord = {
       ...payment,
-      id: Date.now().toString(),
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       createdAt: new Date().toISOString(),
     };
-    const payments = [...(txn.payments || []), paymentRecord];
-    const totalPaid = payments.reduce((sum, p) => sum + p.amount, 0);
-    const pendingAmount = Math.max(0, txn.amount - totalPaid);
-    await get().updateTransaction(txnId, { payments, pendingAmount } as any);
+
+    const result = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(txnRef);
+      if (!snap.exists()) return null;
+      const serverData = snap.data() as Transaction;
+      const payments = [...(serverData.payments || []), paymentRecord];
+      const totalPaid = payments.reduce((sum, p) => sum + (p.amount || 0), 0);
+      const pendingAmount = Math.max(0, (serverData.amount || 0) - totalPaid);
+      const updatedAt = Timestamp.now();
+      const editRecord = {
+        editedAt: new Date().toISOString(),
+        editedFields: ['payments', 'pendingAmount'],
+        previousValues: {
+          payments: serverData.payments || [],
+          pendingAmount: serverData.pendingAmount ?? serverData.amount,
+        },
+      };
+      const editHistory = [...(serverData.editHistory || []), editRecord];
+      tx.update(txnRef, { payments, pendingAmount, updatedAt, editHistory });
+      return { payments, pendingAmount, updatedAt, editHistory };
+    });
+
+    if (result) {
+      set((s) => ({
+        transactions: s.transactions.map((t) =>
+          t.id === txnId ? ({ ...t, ...result } as Transaction) : t
+        ),
+      }));
+    }
   },
 
   recordLoanEmiPayment: async (txnId: string, payment) => {
@@ -283,7 +301,8 @@ export const useLedgerStore = create<LedgerStore>((set, get) => ({
     const data = Object.fromEntries(
       Object.entries(rawData).filter(([, v]) => v !== undefined)
     );
-    const docRef = await addDoc(getCustomLedgerRef(), data);
+    const docRef = doc(getCustomLedgerRef());
+    await setDoc(docRef, data);
     set((s) => ({
       customLedgers: [...s.customLedgers, { id: docRef.id, ...data } as CustomLedger],
     }));

@@ -158,6 +158,7 @@ export function PartyLedgerView() {
 
   // Handle Record Payment Submit
   const handlePaymentSubmit = async () => {
+    if (submitting) return;
     if (!selectedPartyName || !paymentAmount || Number(paymentAmount) <= 0) {
       Alert.alert(t('required'), t('enterValidAmount'));
       return;

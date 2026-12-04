@@ -11,11 +11,11 @@ import {
   TextInput,
 } from 'react-native';
 import * as Location from 'expo-location';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../../../app/providers/ThemeProvider';
 import { useLedgerStore } from '../../../shared/hooks/useLedgerStore';
 import { useAuthStore } from '../../../shared/hooks/useAuthStore';
+import { USER_STORAGE_KEYS, getUserStorageItem, setUserStorageItem } from '../../../shared/utils/userStorage';
 import { usePlotStore } from '../../../shared/hooks/usePlotStore';
 import { useNotebookFarmStore, FarmType, NotebookFarm } from '../../../shared/hooks/useNotebookFarmStore';
 import { ScreenLayout } from '../../../components/layout/ScreenLayout';
@@ -106,6 +106,7 @@ export function DashboardScreen({ navigation }: any) {
   const insets = useSafeAreaInsets();
 
   const user = useAuthStore((s) => s.user);
+  const userUid = user?.uid;
   const getRemainingTrialDays = useAuthStore((s) => s.getRemainingTrialDays);
   const remainingTrialDays = getRemainingTrialDays();
   const { transactions, fetchTransactions } = useLedgerStore();
@@ -131,9 +132,6 @@ export function DashboardScreen({ navigation }: any) {
   const [_searchingLocation, setSearchingLocation] = useState(false);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
 
-  const STORAGE_KEY_LOC = 'farmer_weather_location';
-  const STORAGE_KEY_SAVED = 'farmer_saved_locations';
-
   const getWeatherInfo = (code: number) => {
     if (code === 0) return { label: 'Clear Sky', Icon: Sun, color: '#F59E0B' };
     if (code <= 3) return { label: 'Partly Cloudy', Icon: Cloud, color: '#94A3B8' };
@@ -148,31 +146,40 @@ export function DashboardScreen({ navigation }: any) {
 
   const loadSavedLocations = useCallback(async () => {
     try {
-      const raw = await AsyncStorage.getItem(STORAGE_KEY_SAVED);
-      if (raw) setSavedLocations(JSON.parse(raw));
-      const active = await AsyncStorage.getItem(STORAGE_KEY_LOC);
-      if (active) setWeatherLocation(JSON.parse(active));
+      const raw = await getUserStorageItem(USER_STORAGE_KEYS.SAVED_LOCATIONS, userUid);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        setSavedLocations(Array.isArray(parsed) ? parsed : []);
+      } else {
+        setSavedLocations([]);
+      }
+      const active = await getUserStorageItem(USER_STORAGE_KEYS.WEATHER_LOCATION, userUid);
+      if (active) {
+        setWeatherLocation(JSON.parse(active));
+      } else {
+        setWeatherLocation(null);
+      }
     } catch {}
-  }, []);
+  }, [userUid]);
 
   const saveLocation = useCallback(async (loc: { name: string; lat: number; lon: number }) => {
     setWeatherLocation(loc);
-    await AsyncStorage.setItem(STORAGE_KEY_LOC, JSON.stringify(loc));
+    await setUserStorageItem(USER_STORAGE_KEYS.WEATHER_LOCATION, JSON.stringify(loc), userUid);
     setSavedLocations((prev) => {
       const exists = prev.some((l) => l.name === loc.name);
       const updated = exists ? prev : [...prev, loc];
-      AsyncStorage.setItem(STORAGE_KEY_SAVED, JSON.stringify(updated));
+      setUserStorageItem(USER_STORAGE_KEYS.SAVED_LOCATIONS, JSON.stringify(updated), userUid);
       return updated;
     });
-  }, []);
+  }, [userUid]);
 
   const removeSavedLocation = useCallback(async (name: string) => {
     setSavedLocations((prev) => {
       const updated = prev.filter((l) => l.name !== name);
-      AsyncStorage.setItem(STORAGE_KEY_SAVED, JSON.stringify(updated));
+      setUserStorageItem(USER_STORAGE_KEYS.SAVED_LOCATIONS, JSON.stringify(updated), userUid);
       return updated;
     });
-  }, []);
+  }, [userUid]);
 
   const searchCity = useCallback(async (query: string) => {
     if (query.trim().length < 2) { setLocationResults([]); return; }
@@ -245,7 +252,7 @@ export function DashboardScreen({ navigation }: any) {
   }, []);
 
   const fetchTemperature = useCallback(async () => {
-    const saved = await AsyncStorage.getItem(STORAGE_KEY_LOC).catch(() => null);
+    const saved = await getUserStorageItem(USER_STORAGE_KEYS.WEATHER_LOCATION, userUid).catch(() => null);
     if (saved) {
       const loc = JSON.parse(saved);
       setWeatherLocation(loc);
@@ -278,7 +285,7 @@ export function DashboardScreen({ navigation }: any) {
 
     setWeatherLocation({ name, lat, lon });
     await fetchWeatherForLocation(lat, lon);
-  }, [fetchWeatherForLocation]);
+  }, [fetchWeatherForLocation, userUid]);
 
   useEffect(() => {
     const init = async () => {

@@ -7,10 +7,11 @@ import {
   updateDoc,
   deleteDoc,
   Timestamp,
+  writeBatch,
 } from 'firebase/firestore';
-import { auth, db } from '../services/firebase';
+import { db } from '../services/firebase';
 import { Plot, Crop } from '../types/plot';
-import { useAuthStore } from './useAuthStore';
+import { getActiveUserId } from './useAuthStore';
 import { logger } from '../services/logger';
 import { registerAuthCleanup } from '../utils/authCleanup';
 
@@ -32,20 +33,12 @@ interface PlotStore {
   resetPlots: () => void;
 }
 
-function getUserId(): string {
-  const currentUid = auth.currentUser?.uid || useAuthStore.getState().firebaseUser?.uid;
-  const user = useAuthStore.getState().user;
-  const id = currentUid || user?.uid || user?.mobileNumber;
-  if (!id) throw new Error('User not authenticated');
-  return id;
-}
-
 function getPlotsRef() {
-  return collection(db, 'users', getUserId(), 'plots');
+  return collection(db, 'users', getActiveUserId(), 'plots');
 }
 
 function getCropsRef(plotId: string) {
-  return collection(db, 'users', getUserId(), 'plots', plotId, 'crops');
+  return collection(db, 'users', getActiveUserId(), 'plots', plotId, 'crops');
 }
 
 export const usePlotStore = create<PlotStore>((set, get) => ({
@@ -141,7 +134,11 @@ export const usePlotStore = create<PlotStore>((set, get) => ({
   },
 
   deletePlot: async (id: string) => {
-    await deleteDoc(doc(getPlotsRef(), id));
+    const cropsSnap = await getDocs(getCropsRef(id));
+    const batch = writeBatch(db);
+    cropsSnap.docs.forEach((cropDoc) => batch.delete(cropDoc.ref));
+    batch.delete(doc(getPlotsRef(), id));
+    await batch.commit();
     set((s) => {
       const { [id]: _, ...remainingCrops } = s.crops;
       return { plots: s.plots.filter((p) => p.id !== id), crops: remainingCrops };

@@ -10,12 +10,13 @@ import {
   TextInput,
   FlatList,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTranslation } from 'react-i18next';
 import { logger } from '../../../shared/services/logger';
 import { useTheme } from '../../../app/providers/ThemeProvider';
+import { useAuthStore } from '../../../shared/hooks/useAuthStore';
 import { useLedgerStore } from '../../../shared/hooks/useLedgerStore';
 import { usePlotStore } from '../../../shared/hooks/usePlotStore';
+import { USER_STORAGE_KEYS, getUserStorageItem, setUserStorageItem } from '../../../shared/utils/userStorage';
 import { Input } from '../../../components/ui/Input';
 import { Card } from '../../../components/ui/Card';
 import { DatePickerInput } from '../../../components/ui/DatePickerInput';
@@ -96,9 +97,6 @@ const CATEGORY_EMOJIS: Record<string, string> = {
   otherPersonal: '👤',
 };
 
-const STORAGE_KEY_CUSTOM_EXPENSE_CATS = '@farmer_custom_expense_categories';
-const STORAGE_KEY_PARTY_NAMES = '@farmer_party_names';
-
 type Section = 'agriculture' | 'dairy' | 'personal';
 
 export function MoneyOutModal({ visible, onClose, initialData, plotId, cropId, farmId, farmName, farmType }: MoneyOutModalProps) {
@@ -107,6 +105,7 @@ export function MoneyOutModal({ visible, onClose, initialData, plotId, cropId, f
   const insets = useSafeAreaInsets();
   const { postExpenseTransaction, transactions } = useLedgerStore();
   const { plots, crops } = usePlotStore();
+  const userUid = useAuthStore((s) => s.user?.uid || s.firebaseUser?.uid);
 
   const [loading, setLoading] = useState(false);
   const [section, setSection] = useState<Section | ''>(farmType ? 'dairy' : 'agriculture');
@@ -131,27 +130,33 @@ export function MoneyOutModal({ visible, onClose, initialData, plotId, cropId, f
   const [addPartyModalOpen, setAddPartyModalOpen] = useState(false);
   const [newPartyName, setNewPartyName] = useState('');
 
-  const loadCustomCategories = async () => {
+  const loadCustomCategories = useCallback(async () => {
     try {
-      const raw = await AsyncStorage.getItem(STORAGE_KEY_CUSTOM_EXPENSE_CATS);
+      const raw = await getUserStorageItem(USER_STORAGE_KEYS.CUSTOM_EXPENSE_CATS, userUid);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          setCustomCategories(parsed);
-        }
+        setCustomCategories(Array.isArray(parsed) ? parsed : []);
+      } else {
+        setCustomCategories([]);
       }
-    } catch {}
-  };
+    } catch {
+      setCustomCategories([]);
+    }
+  }, [userUid]);
 
-  const loadSavedPartyNames = async () => {
+  const loadSavedPartyNames = useCallback(async () => {
     try {
-      const raw = await AsyncStorage.getItem(STORAGE_KEY_PARTY_NAMES);
+      const raw = await getUserStorageItem(USER_STORAGE_KEYS.PARTY_NAMES, userUid);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) setSavedPartyNames(parsed);
+        setSavedPartyNames(Array.isArray(parsed) ? parsed : []);
+      } else {
+        setSavedPartyNames([]);
       }
-    } catch {}
-  };
+    } catch {
+      setSavedPartyNames([]);
+    }
+  }, [userUid]);
 
   const addPartyName = async (name: string) => {
     const trimmed = name.trim();
@@ -159,7 +164,7 @@ export function MoneyOutModal({ visible, onClose, initialData, plotId, cropId, f
     const updated = [...new Set([trimmed, ...savedPartyNames])];
     setSavedPartyNames(updated);
     try {
-      await AsyncStorage.setItem(STORAGE_KEY_PARTY_NAMES, JSON.stringify(updated));
+      await setUserStorageItem(USER_STORAGE_KEYS.PARTY_NAMES, JSON.stringify(updated), userUid);
     } catch {}
   };
 
@@ -219,7 +224,7 @@ export function MoneyOutModal({ visible, onClose, initialData, plotId, cropId, f
       loadCustomCategories();
       loadSavedPartyNames();
     });
-  }, [visible, initialData, farmType, resetFormFields]);
+  }, [visible, initialData, farmType, resetFormFields, loadCustomCategories, loadSavedPartyNames]);
 
   const selectedPlot = plots.find((p) => p.id === selectedPlotId);
   const plotCrops = selectedPlotId ? (crops[selectedPlotId] || []) : [];
@@ -262,7 +267,7 @@ export function MoneyOutModal({ visible, onClose, initialData, plotId, cropId, f
     setCategoryDropdownOpen(false);
 
     try {
-      await AsyncStorage.setItem(STORAGE_KEY_CUSTOM_EXPENSE_CATS, JSON.stringify(updated));
+      await setUserStorageItem(USER_STORAGE_KEYS.CUSTOM_EXPENSE_CATS, JSON.stringify(updated), userUid);
     } catch {}
   };
 
@@ -273,7 +278,7 @@ export function MoneyOutModal({ visible, onClose, initialData, plotId, cropId, f
       setSelectedCategory('fertilizers');
     }
     try {
-      await AsyncStorage.setItem(STORAGE_KEY_CUSTOM_EXPENSE_CATS, JSON.stringify(updated));
+      await setUserStorageItem(USER_STORAGE_KEYS.CUSTOM_EXPENSE_CATS, JSON.stringify(updated), userUid);
     } catch {}
   };
 

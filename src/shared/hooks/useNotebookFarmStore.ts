@@ -8,8 +8,8 @@ import {
   deleteDoc,
   Timestamp,
 } from 'firebase/firestore';
-import { auth, db } from '../services/firebase';
-import { useAuthStore } from './useAuthStore';
+import { db } from '../services/firebase';
+import { getActiveUserId } from './useAuthStore';
 import { logger } from '../services/logger';
 import { registerAuthCleanup } from '../utils/authCleanup';
 
@@ -35,16 +35,8 @@ interface NotebookFarmStore {
   resetFarms: () => void;
 }
 
-function getUserId(): string {
-  const currentUid = auth.currentUser?.uid || useAuthStore.getState().firebaseUser?.uid;
-  const user = useAuthStore.getState().user;
-  const id = currentUid || user?.uid || user?.mobileNumber;
-  if (!id) throw new Error('User not authenticated');
-  return id;
-}
-
 function getFarmsRef() {
-  return collection(db, 'users', getUserId(), 'notebook_farms');
+  return collection(db, 'users', getActiveUserId(), 'notebook_farms');
 }
 
 export const useNotebookFarmStore = create<NotebookFarmStore>((set, get) => ({

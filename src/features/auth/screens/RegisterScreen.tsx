@@ -180,7 +180,7 @@ export function RegisterScreen({ navigation, route }: any) {
         }
       }
     } catch {
-      updateForm('geoLocation', { lat: 20.005, lng: 73.765 });
+      Alert.alert(t('error'), t('somethingWentWrong'));
     }
     setLocationLoading(false);
   };

@@ -5,25 +5,70 @@ import { Share, Linking } from 'react-native';
 import { Transaction } from '../types/ledger';
 import { CSV_BOM } from '../utils/helpers';
 
+/**
+ * Neutralizes spreadsheet formula triggers (=, +, -, @, tab, CR) and escapes quotes.
+ */
+export function sanitizeCsvCell(value: unknown): string {
+  const raw = value === null || value === undefined ? '' : String(value);
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+/**
+ * Escapes HTML special characters for safe PDF template interpolation.
+ */
+export function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export async function exportCSV(transactions: Transaction[], filename: string): Promise<void> {
   const header = 'Date,Type,Category,Amount,Payment Mode,Party,Plot,Crop,Bill#,Notes';
   const rows = transactions.map((tx) =>
-    [tx.date, tx.type, tx.category, tx.amount, tx.paymentMode, tx.partyName || '', tx.plotName || '', tx.cropName || '', tx.billNumber || '', (tx.notes || '').replace(/"/g, '""')]
-      .map((v) => `"${v}"`)
+    [
+      tx.date,
+      tx.type,
+      tx.category,
+      tx.amount,
+      tx.paymentMode,
+      tx.partyName || '',
+      tx.plotName || '',
+      tx.cropName || '',
+      tx.billNumber || '',
+      tx.notes || '',
+    ]
+      .map(sanitizeCsvCell)
       .join(',')
   );
   const csv = CSV_BOM + header + '\n' + rows.join('\n');
-  const file = new File(Paths.cache, `${filename}_${Date.now()}.csv`);
-  await file.write(csv);
-  if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', dialogTitle: filename });
+  const safeName = filename.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const file = new File(Paths.cache, `${safeName}_${Date.now()}.csv`);
+  try {
+    await file.write(csv);
+    if (await Sharing.isAvailableAsync()) {
+      await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', dialogTitle: filename });
+    }
+  } finally {
+    try {
+      file.delete();
+    } catch {}
   }
 }
 
 export async function exportPDF(html: string, filename: string): Promise<void> {
   const { uri } = await Print.printToFileAsync({ html });
-  if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: filename });
+  try {
+    if (await Sharing.isAvailableAsync()) {
+      await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: filename });
+    }
+  } finally {
+    try {
+      new File(uri).delete();
+    } catch {}
   }
 }
 

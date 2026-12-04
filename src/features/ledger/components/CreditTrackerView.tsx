@@ -66,6 +66,7 @@ export function CreditTrackerView({ onOpenAddModal }: CreditTrackerViewProps) {
   const totalPaidBack = Math.max(0, totalCreditTaken - totalPendingDue);
 
   const handleSettleSubmit = async () => {
+    if (loading) return;
     if (!selectedTx || !payAmount || Number(payAmount) <= 0) {
       Alert.alert(t('required'), t('enterValidAmount'));
       return;

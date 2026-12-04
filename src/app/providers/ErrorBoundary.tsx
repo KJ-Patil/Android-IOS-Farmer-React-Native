@@ -34,10 +34,12 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
             <Text style={styles.restartBtnText}>Restart App</Text>
           </TouchableOpacity>
 
-          <ScrollView style={styles.scroll}>
-            <Text style={styles.error}>{this.state.error?.message}</Text>
-            <Text style={styles.stack}>{this.state.error?.stack}</Text>
-          </ScrollView>
+          {__DEV__ && (
+            <ScrollView style={styles.scroll}>
+              <Text style={styles.error}>{this.state.error?.message}</Text>
+              <Text style={styles.stack}>{this.state.error?.stack}</Text>
+            </ScrollView>
+          )}
         </View>
       );
     }

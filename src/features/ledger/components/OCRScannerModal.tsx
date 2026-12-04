@@ -32,7 +32,7 @@ export function OCRScannerModal({ visible, onClose, onApply }: OCRScannerModalPr
     const permission = await ImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) { Alert.alert(t('permissionNeeded'), t('cameraAccessRequired')); return; }
     const pic = await ImagePicker.launchCameraAsync({
-      quality: 1,
+      quality: 0.8,
       allowsEditing: false,
       exif: false,
     });
@@ -43,7 +43,7 @@ export function OCRScannerModal({ visible, onClose, onApply }: OCRScannerModalPr
 
   const handleGallery = async () => {
     const pic = await ImagePicker.launchImageLibraryAsync({
-      quality: 1,
+      quality: 0.8,
       allowsEditing: false,
       exif: false,
     });
@@ -79,10 +79,17 @@ export function OCRScannerModal({ visible, onClose, onApply }: OCRScannerModalPr
     }, 300);
   };
 
+  const handleCloseModal = () => {
+    setResult(null);
+    setEditedResult(null);
+    setRawText('');
+    onClose();
+  };
+
   const handleApply = () => {
     if (editedResult) {
       onApply(editedResult);
-      onClose();
+      handleCloseModal();
     }
   };
 
@@ -91,7 +98,7 @@ export function OCRScannerModal({ visible, onClose, onApply }: OCRScannerModalPr
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" onRequestClose={handleCloseModal}>
       <View style={[styles.container, { backgroundColor: colors.background }]}>
         <View style={[styles.header, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
           <View style={{ width: 40 }} />
@@ -170,7 +177,7 @@ export function OCRScannerModal({ visible, onClose, onApply }: OCRScannerModalPr
         </ScrollView>
 
         <View style={[styles.footer, { backgroundColor: colors.card, borderTopColor: colors.border, paddingBottom: insets.bottom + 16 }]}>
-          <TouchableOpacity onPress={onClose} activeOpacity={0.7} style={[styles.cancelBtn, { backgroundColor: colors.destructive }]}>
+          <TouchableOpacity onPress={handleCloseModal} activeOpacity={0.7} style={[styles.cancelBtn, { backgroundColor: colors.destructive }]}>
             <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: fontSizes.base }}>{t('cancel')}</Text>
           </TouchableOpacity>
           {result && editedResult && (

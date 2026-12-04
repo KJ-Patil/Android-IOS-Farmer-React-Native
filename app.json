@@ -26,8 +26,7 @@
       "softwareKeyboardLayoutMode": "pan",
       "permissions": [
         "android.permission.ACCESS_COARSE_LOCATION",
-        "android.permission.ACCESS_FINE_LOCATION",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.ACCESS_FINE_LOCATION"
       ]
     },
     "androidStatusBar": {
@@ -45,7 +44,7 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Allow FarmerLedger to use your location for GPS tagging plots."
+          "locationWhenInUsePermission": "Allow FarmerLedger to use your location for GPS tagging plots."
         }
       ],
       [
@@ -65,7 +64,8 @@
         }
       ],
       "expo-audio",
-      "expo-secure-store"
+      "expo-secure-store",
+      "./plugins/withAndroidBackupDisabled"
     ],
     "extra": {
       "eas": {

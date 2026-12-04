@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { Platform } from 'react-native';
 import {
   signOut as firebaseSignOut,
   onAuthStateChanged,
@@ -17,6 +18,7 @@ import {
   setDoc,
   updateDoc,
   Timestamp,
+  serverTimestamp,
 } from 'firebase/firestore';
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -25,10 +27,13 @@ import { UserProfile } from '../types/auth';
 import { logger } from '../services/logger';
 import { useAppStore } from './useAppStore';
 import { executeAuthCleanup } from '../utils/authCleanup';
+import '../utils/userStorage';
 import {
   MEMBERSHIP_CONFIG,
   calculateRemainingTrialDays,
   checkIsSubscriptionLocked,
+  getEffectiveNowMs,
+  timestampToMillis,
 } from '../config/membershipConfig';
 
 const USER_CACHE_KEY = 'farmer_active_user';
@@ -47,16 +52,24 @@ function generateFarmerId(fullName: string, mobile: string): string {
 }
 
 async function saveCachedUser(profile: UserProfile) {
-  // Exclude large base64 profilePhoto if any to stay within SecureStore's 2KB limit
-  const { profilePhoto, ...safeProfile } = profile;
-  const toStore = profilePhoto?.startsWith('http') ? profile : safeProfile;
-  await SecureStore.setItemAsync(USER_CACHE_KEY, JSON.stringify(toStore));
+  if (Platform.OS === 'web') return;
+  try {
+    // Exclude large base64 profilePhoto if any to stay within SecureStore's 2KB limit
+    const { profilePhoto, ...safeProfile } = profile;
+    const toStore = profilePhoto?.startsWith('http') ? profile : safeProfile;
+    await SecureStore.setItemAsync(USER_CACHE_KEY, JSON.stringify(toStore), {
+      keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+    });
+  } catch (err) {
+    logger.warn('saveCachedUser skipped:', err);
+  }
 }
 
 async function getCachedUser(): Promise<UserProfile | null> {
-  const saved = await SecureStore.getItemAsync(USER_CACHE_KEY);
-  if (!saved) return null;
+  if (Platform.OS === 'web') return null;
   try {
+    const saved = await SecureStore.getItemAsync(USER_CACHE_KEY);
+    if (!saved) return null;
     return JSON.parse(saved);
   } catch {
     return null;
@@ -64,7 +77,12 @@ async function getCachedUser(): Promise<UserProfile | null> {
 }
 
 async function clearCachedUser() {
-  await SecureStore.deleteItemAsync(USER_CACHE_KEY);
+  if (Platform.OS === 'web') return;
+  try {
+    await SecureStore.deleteItemAsync(USER_CACHE_KEY);
+  } catch (err) {
+    logger.warn('clearCachedUser skipped:', err);
+  }
 }
 
 interface AuthStore {
@@ -170,23 +188,41 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     try {
       const docSnap = await getDoc(docRef);
       if (docSnap.exists()) {
-        const rawData = docSnap.data();
+        let rawData = docSnap.data();
+
+        // Sync true Google server time on each online profile fetch
+        if (useAppStore.getState().isOnline) {
+          try {
+            await updateDoc(docRef, { lastServerCheckAt: serverTimestamp() });
+            const syncedSnap = await getDoc(docRef);
+            if (syncedSnap.exists()) {
+              rawData = syncedSnap.data();
+            }
+          } catch {
+            // Keep existing doc data if server timestamp refresh fails
+          }
+        }
+
         const createdAt = rawData.createdAt || Timestamp.now();
         const trialStartAt = rawData.trialStartAt || createdAt;
         const trialDaysMs = MEMBERSHIP_CONFIG.trialDurationDays * 24 * 60 * 60 * 1000;
         const trialEndAt = rawData.trialEndAt || Timestamp.fromMillis(
-          (trialStartAt.toMillis ? trialStartAt.toMillis() : Date.now()) + trialDaysMs
+          (timestampToMillis(trialStartAt) ?? Date.now()) + trialDaysMs
         );
 
+        const effectiveNowMs = getEffectiveNowMs({
+          trialStartAt,
+          updatedAt: rawData.updatedAt,
+          lastServerCheckAt: rawData.lastServerCheckAt,
+        });
+        const trialEndMs = timestampToMillis(trialEndAt) ?? effectiveNowMs;
+
         let subscriptionStatus = rawData.subscriptionStatus;
-        if (!subscriptionStatus) {
-          if (rawData.paymentStatus === 'paid') {
-            subscriptionStatus = 'active';
-          } else if (Date.now() > (trialEndAt.toMillis ? trialEndAt.toMillis() : Date.now())) {
-            subscriptionStatus = 'expired';
-          } else {
-            subscriptionStatus = 'trial';
-          }
+        if (rawData.paymentStatus === 'paid') {
+          const paidUntilMs = timestampToMillis(rawData.paidUntil);
+          subscriptionStatus = paidUntilMs !== null && effectiveNowMs > paidUntilMs ? 'expired' : 'active';
+        } else if (!subscriptionStatus || (subscriptionStatus === 'trial' && effectiveNowMs > trialEndMs)) {
+          subscriptionStatus = effectiveNowMs > trialEndMs ? 'expired' : 'trial';
         }
 
         return {
@@ -374,7 +410,13 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         status: 'active',
       };
 
-      await setDoc(doc(db, 'users', uid), userProfile);
+      await setDoc(doc(db, 'users', uid), {
+        ...userProfile,
+        trialStartAt: serverTimestamp(),
+        lastServerCheckAt: serverTimestamp(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
       await saveCachedUser(userProfile);
       set({ user: userProfile, firebaseUser: currentUser, isLoading: false });
       logger.info('User registered:', uid);
@@ -400,6 +442,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         currentMobile: null,
       });
     } catch (err: any) {
+      executeAuthCleanup();
       set({ error: err.message, isLoading: false });
     }
   },
@@ -530,7 +573,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   getRemainingTrialDays: () => {
     const user = get().user;
     if (!user) return 0;
-    return calculateRemainingTrialDays(user.trialEndAt);
+    return calculateRemainingTrialDays(user.trialEndAt, user);
   },
 
   isSubscriptionLocked: () => {
@@ -575,3 +618,15 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     }
   },
 }));
+
+/**
+ * Resolves the authenticated Firebase UID for Firestore user-scoped queries.
+ * Fails closed if no authenticated UID exists.
+ */
+export function getActiveUserId(): string {
+  const currentUid = auth.currentUser?.uid || useAuthStore.getState().firebaseUser?.uid;
+  const user = useAuthStore.getState().user;
+  const id = currentUid || user?.uid;
+  if (!id) throw new Error('User not authenticated');
+  return id;
+}

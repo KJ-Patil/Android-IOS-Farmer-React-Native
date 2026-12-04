@@ -122,7 +122,7 @@ export function parseBillData(rawText: string): ParsedBillData {
     let match;
     while ((match = globalPat.exec(normalized)) !== null) {
       const val = parseFloat(match[1].replace(/,/g, ''));
-      if (val > 0 && (priority > bestPriority || (priority === bestPriority && val > bestAmount))) {
+      if (val > 0 && val < 10_000_000 && (priority > bestPriority || (priority === bestPriority && val > bestAmount))) {
         bestAmount = val;
         bestPriority = priority;
       }
@@ -148,7 +148,7 @@ export function parseBillData(rawText: string): ParsedBillData {
     for (const m of sgstMatches) totalGst += parseFloat(m[1].replace(/,/g, ''));
     if (totalGst > 0) gstFound = true;
   }
-  if (gstFound && totalGst > 0) {
+  if (gstFound && totalGst > 0 && totalGst < 10_000_000) {
     result.gstAmount = Math.round(totalGst * 100) / 100;
     matchCount++;
   }

@@ -37,6 +37,7 @@ export interface UserProfile {
   paymentStatus?: PaymentStatus;
   paidUntil?: Timestamp | null;
   paymentReference?: string | null;
+  lastServerCheckAt?: Timestamp | null;
   profilePhoto?: string;
   alternateMobile?: string;
   dateOfBirth?: string;

@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, Modal, TouchableOpacity, Alert, TextInput } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTranslation } from 'react-i18next';
 import { logger } from '../../../shared/services/logger';
 import { useTheme } from '../../../app/providers/ThemeProvider';
+import { useAuthStore } from '../../../shared/hooks/useAuthStore';
 import { useLedgerStore } from '../../../shared/hooks/useLedgerStore';
 import { usePlotStore } from '../../../shared/hooks/usePlotStore';
+import { USER_STORAGE_KEYS, getUserStorageItem, setUserStorageItem } from '../../../shared/utils/userStorage';
 import { Input } from '../../../components/ui/Input';
 import { Card } from '../../../components/ui/Card';
 import { DatePickerInput } from '../../../components/ui/DatePickerInput';
@@ -15,9 +16,6 @@ import type { IncomeCategory, PaymentMode } from '../../../shared/types/ledger';
 import { getFarmIncomeCategories } from '../../../shared/config/farmCategories';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fontSizes } from '../../../shared/utils/typography';
-
-const STORAGE_KEY_PARTY_NAMES = '@farmer_party_names';
-const STORAGE_KEY_CUSTOM_INCOME_CATS = '@farmer_custom_income_categories';
 
 interface MoneyInModalProps {
   visible: boolean;
@@ -41,6 +39,7 @@ export function MoneyInModal({ visible, onClose, plotId, cropId, farmId, farmNam
   const insets = useSafeAreaInsets();
   const { postIncomeTransaction, transactions } = useLedgerStore();
   const { plots, crops } = usePlotStore();
+  const userUid = useAuthStore((s) => s.user?.uid || s.firebaseUser?.uid);
   const { fmtCurrency } = useLocalizedFormat();
 
   const [loading, setLoading] = useState(false);
@@ -70,7 +69,7 @@ export function MoneyInModal({ visible, onClose, plotId, cropId, farmId, farmNam
     const updated = [...new Set([trimmed, ...savedPartyNames])];
     setSavedPartyNames(updated);
     try {
-      await AsyncStorage.setItem(STORAGE_KEY_PARTY_NAMES, JSON.stringify(updated));
+      await setUserStorageItem(USER_STORAGE_KEYS.PARTY_NAMES, JSON.stringify(updated), userUid);
     } catch {}
   };
 
@@ -90,7 +89,7 @@ export function MoneyInModal({ visible, onClose, plotId, cropId, farmId, farmNam
     setNewCustomIncomeCatName('');
     setAddCustomIncomeCatOpen(false);
     try {
-      await AsyncStorage.setItem(STORAGE_KEY_CUSTOM_INCOME_CATS, JSON.stringify(updated));
+      await setUserStorageItem(USER_STORAGE_KEYS.CUSTOM_INCOME_CATS, JSON.stringify(updated), userUid);
     } catch {}
   };
 
@@ -183,23 +182,31 @@ export function MoneyInModal({ visible, onClose, plotId, cropId, farmId, farmNam
     };
     Promise.resolve().then(reset);
 
-    AsyncStorage.getItem(STORAGE_KEY_CUSTOM_INCOME_CATS)
+    getUserStorageItem(USER_STORAGE_KEYS.CUSTOM_INCOME_CATS, userUid)
       .then((raw) => {
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) setCustomIncomeCategories(parsed);
+          setCustomIncomeCategories(Array.isArray(parsed) ? parsed : []);
+        } else {
+          setCustomIncomeCategories([]);
         }
       })
-      .catch(() => {});
-    AsyncStorage.getItem(STORAGE_KEY_PARTY_NAMES)
+      .catch(() => {
+        setCustomIncomeCategories([]);
+      });
+    getUserStorageItem(USER_STORAGE_KEYS.PARTY_NAMES, userUid)
       .then((raw) => {
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) setSavedPartyNames(parsed);
+          setSavedPartyNames(Array.isArray(parsed) ? parsed : []);
+        } else {
+          setSavedPartyNames([]);
         }
       })
-      .catch(() => {});
-  }, [visible, resetFormFields]);
+      .catch(() => {
+        setSavedPartyNames([]);
+      });
+  }, [visible, resetFormFields, userUid]);
 
   const selectedPlot = plots.find((p) => p.id === selectedPlotId);
   const plotCrops = selectedPlotId ? (crops[selectedPlotId] || []) : [];
