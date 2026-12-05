@@ -20,12 +20,13 @@ import { ScreenLayout } from '../../../components/layout/ScreenLayout';
 import { Card } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
-import { Sparkles, Edit3, Check, Crown, Star, Zap, ShieldCheck, CheckCircle2, Clock } from 'lucide-react-native';
+import { Sparkles, Edit3, ShieldCheck, CheckCircle2, Clock, FolderSync } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SUPPORTED_LANGUAGES } from '../../../shared/locales/i18n';
 import { useLocalizedFormat } from '../../../shared/hooks/useLocalizedFormat';
 import { fontSizes } from '../../../shared/utils/typography';
 import { MEMBERSHIP_CONFIG } from '../../../shared/config/membershipConfig';
+import { BackupRestoreModal } from '../components/BackupRestoreModal';
 
 export function SettingsScreen() {
   const { t, i18n } = useTranslation();
@@ -35,8 +36,9 @@ export function SettingsScreen() {
   const { fmtCurrency, toNative } = useLocalizedFormat();
   const insets = useSafeAreaInsets();
   const remainingTrialDays = getRemainingTrialDays();
-  // Profile Edit modal state
+  // Profile Edit & Backup modal state
   const [editOpen, setEditOpen] = useState(false);
+  const [backupOpen, setBackupOpen] = useState(false);
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [country, setCountry] = useState(user?.country || 'India');
   const [village, setVillage] = useState(user?.village || '');
@@ -350,6 +352,30 @@ export function SettingsScreen() {
           </View>
         </Card>
 
+        {/* Backup & Restore Card */}
+        <Card style={{ marginTop: 12 }} padding={16}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+            <View style={[styles.planIcon, { backgroundColor: colors.primary + '15', marginRight: 12 }]}>
+              <FolderSync color={colors.primary} size={20} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.sectionTitle, { color: colors.foreground, marginBottom: 2 }]}>
+                {t('backupAndRestore') || 'Backup & Restore'}
+              </Text>
+              <Text style={{ color: colors.mutedFg, fontSize: fontSizes.xs }}>
+                {t('backupCardSubtitle') || 'Save all farm data in BACKUP folder & restore any deleted plot or transaction'}
+              </Text>
+            </View>
+          </View>
+          <Button
+            title={t('openBackupRestore') || 'Backup / Restore Data'}
+            onPress={() => setBackupOpen(true)}
+            variant="outline"
+            fullWidth
+            style={{ marginTop: 6 }}
+          />
+        </Card>
+
         {/* Sign Out Button */}
         <Button
           title={t('signOut')}
@@ -360,6 +386,9 @@ export function SettingsScreen() {
           style={{ marginTop: 20 }}
         />
       </ScrollView>
+
+      {/* Backup & Restore Modal */}
+      <BackupRestoreModal visible={backupOpen} onClose={() => setBackupOpen(false)} />
 
       {/* Edit Profile Modal */}
       <Modal visible={editOpen} animationType="slide" onRequestClose={() => setEditOpen(false)}>

@@ -65,7 +65,8 @@
       ],
       "expo-audio",
       "expo-secure-store",
-      "./plugins/withAndroidBackupDisabled"
+      "./plugins/withAndroidBackupDisabled",
+      "./plugins/withAndroidPublicBackup"
     ],
     "extra": {
       "eas": {

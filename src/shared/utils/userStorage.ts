@@ -12,6 +12,8 @@ export const USER_STORAGE_KEYS = {
   CUSTOM_EXPENSE_CATS: '@farmer_custom_expense_categories',
   WEATHER_LOCATION: 'farmer_weather_location',
   SAVED_LOCATIONS: 'farmer_saved_locations',
+  BACKUP_DIR_URI: 'farmer_backup_dir_uri',
+  LAST_BACKUP_AT: 'farmer_last_backup_at',
 } as const;
 
 /**
