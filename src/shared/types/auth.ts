@@ -43,6 +43,9 @@ export interface UserProfile {
   dateOfBirth?: string;
   aadhaarNumber?: string;
   farmerId?: string;
+  pinHash?: string;
+  pinSalt?: string;
+  pinSetAt?: string;
   bankDetails?: BankDetails;
   familyMembers?: FamilyMember[];
   createdAt: Timestamp;

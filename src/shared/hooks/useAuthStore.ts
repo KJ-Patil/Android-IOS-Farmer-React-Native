@@ -29,6 +29,13 @@ import { useAppStore } from './useAppStore';
 import { executeAuthCleanup } from '../utils/authCleanup';
 import '../utils/userStorage';
 import {
+  createHashedPinRecord,
+  getLocalPinRecord,
+  resetPinAttemptCounter,
+  saveLocalPinRecord,
+  verifyUserPin,
+} from '../services/pinService';
+import {
   MEMBERSHIP_CONFIG,
   calculateRemainingTrialDays,
   checkIsSubscriptionLocked,
@@ -90,6 +97,8 @@ interface AuthStore {
   firebaseUser: User | null;
   isLoading: boolean;
   isInitialized: boolean;
+  hasPin: boolean;
+  isPinUnlocked: boolean;
   error: string | null;
   otpSent: boolean;
   otpVerified: boolean;
@@ -118,6 +127,25 @@ interface AuthStore {
   getRemainingTrialDays: () => number;
   isSubscriptionLocked: () => boolean;
   verifyAndActivateMembership: (paymentReference: string) => Promise<boolean>;
+  setUserPin: (pin: string) => Promise<void>;
+  verifyPinAndUnlock: (pin: string) => Promise<{ ok: boolean; error?: string; lockoutSeconds?: number }>;
+  resetPinAfterOtp: (newPin: string) => Promise<void>;
+  changeUserPin: (currentPin: string, newPin: string) => Promise<{ ok: boolean; error?: string }>;
+  lockPinSession: () => void;
+}
+
+async function resolveUserHasPin(profile: UserProfile): Promise<boolean> {
+  if (profile.pinHash && profile.pinSalt) {
+    await saveLocalPinRecord({
+      uid: profile.uid,
+      pinHash: profile.pinHash,
+      pinSalt: profile.pinSalt,
+      pinSetAt: profile.pinSetAt || new Date().toISOString(),
+    });
+    return true;
+  }
+  const local = await getLocalPinRecord(profile.uid);
+  return Boolean(local?.pinHash && local?.pinSalt);
 }
 
 export const useAuthStore = create<AuthStore>((set, get) => ({
@@ -125,6 +153,8 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   firebaseUser: null,
   isLoading: true,
   isInitialized: false,
+  hasPin: false,
+  isPinUnlocked: false,
   error: null,
   otpSent: false,
   otpVerified: false,
@@ -144,8 +174,15 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
             try {
               const profile = await get().fetchUserProfile(firebaseUser.uid);
               if (profile) {
+                const hasPin = await resolveUserHasPin(profile);
                 await saveCachedUser(profile);
-                set({ user: profile, isLoading: false, isInitialized: true });
+                set({
+                  user: profile,
+                  hasPin,
+                  isPinUnlocked: get().isPinUnlocked,
+                  isLoading: false,
+                  isInitialized: true,
+                });
                 return;
               }
             } catch (fetchErr) {
@@ -154,7 +191,14 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
           }
 
           if (cachedProfile && cachedProfile.uid === firebaseUser.uid) {
-            set({ user: cachedProfile, isLoading: false, isInitialized: true });
+            const hasPin = await resolveUserHasPin(cachedProfile);
+            set({
+              user: cachedProfile,
+              hasPin,
+              isPinUnlocked: get().isPinUnlocked,
+              isLoading: false,
+              isInitialized: true,
+            });
             return;
           }
 
@@ -162,8 +206,12 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         } catch (err) {
           logger.warn('Auth listener error, falling back to cache:', err);
           const cachedProfile = await getCachedUser();
+          const matched = cachedProfile && cachedProfile.uid === firebaseUser.uid ? cachedProfile : null;
+          const hasPin = matched ? await resolveUserHasPin(matched) : false;
           set({
-            user: cachedProfile && cachedProfile.uid === firebaseUser.uid ? cachedProfile : null,
+            user: matched,
+            hasPin,
+            isPinUnlocked: get().isPinUnlocked,
             isLoading: false,
             isInitialized: true,
           });
@@ -175,6 +223,8 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         set({
           user: null,
           firebaseUser: null,
+          hasPin: false,
+          isPinUnlocked: false,
           isLoading: false,
           isInitialized: true,
         });
@@ -302,8 +352,15 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       }
       const profile = await get().fetchUserProfile(currentUser.uid);
       if (profile) {
+        const hasPin = await resolveUserHasPin(profile);
         await saveCachedUser(profile);
-        set({ user: profile, isLoading: false });
+        set({
+          user: profile,
+          hasPin,
+          // Fresh OTP verification already proved identity; returning users with a PIN can enter immediately
+          isPinUnlocked: hasPin,
+          isLoading: false,
+        });
         return true;
       }
       set({ isLoading: false });
@@ -346,12 +403,16 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       }
 
       const profile = await get().fetchUserProfile(userCred.user.uid);
+      let hasPin = false;
       if (profile) {
+        hasPin = await resolveUserHasPin(profile);
         await saveCachedUser(profile);
       }
       set({
         user: profile,
         firebaseUser: userCred.user,
+        hasPin,
+        isPinUnlocked: hasPin,
         otpVerified: true,
         isLoading: false,
         isInitialized: true,
@@ -418,7 +479,13 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         updatedAt: serverTimestamp(),
       });
       await saveCachedUser(userProfile);
-      set({ user: userProfile, firebaseUser: currentUser, isLoading: false });
+      set({
+        user: userProfile,
+        firebaseUser: currentUser,
+        hasPin: false,
+        isPinUnlocked: false,
+        isLoading: false,
+      });
       logger.info('User registered:', uid);
     } catch (err: any) {
       set({ error: err.message, isLoading: false });
@@ -435,6 +502,8 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       set({
         user: null,
         firebaseUser: null,
+        hasPin: false,
+        isPinUnlocked: false,
         isLoading: false,
         otpSent: false,
         otpVerified: false,
@@ -616,6 +685,82 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       set({ error: err.message, isLoading: false });
       return false;
     }
+  },
+
+  setUserPin: async (pin: string) => {
+    set({ isLoading: true, error: null });
+    try {
+      const user = get().user;
+      if (!user) throw new Error('No user logged in');
+      const record = createHashedPinRecord(pin, user.uid);
+      await saveLocalPinRecord(record);
+      await resetPinAttemptCounter(user.uid);
+
+      const pinUpdates = {
+        pinHash: record.pinHash,
+        pinSalt: record.pinSalt,
+        pinSetAt: record.pinSetAt,
+      };
+
+      try {
+        await updateDoc(doc(db, 'users', user.uid), {
+          ...pinUpdates,
+          updatedAt: serverTimestamp(),
+        });
+      } catch (syncErr) {
+        logger.warn('Could not sync PIN hash to Firestore right now (saved securely on device):', syncErr);
+      }
+
+      const updatedUser: UserProfile = {
+        ...user,
+        ...pinUpdates,
+        updatedAt: Timestamp.now(),
+      };
+      await saveCachedUser(updatedUser);
+      set({
+        user: updatedUser,
+        hasPin: true,
+        isPinUnlocked: true,
+        isLoading: false,
+      });
+    } catch (err: any) {
+      set({ error: err?.message || 'Could not save PIN.', isLoading: false });
+      throw err;
+    }
+  },
+
+  verifyPinAndUnlock: async (pin: string) => {
+    const user = get().user;
+    if (!user) {
+      return { ok: false, error: 'No active account found. Please login with OTP.' };
+    }
+    const res = await verifyUserPin(user.uid, pin, user.pinHash, user.pinSalt);
+    if (res.ok) {
+      set({ isPinUnlocked: true, error: null });
+      return { ok: true };
+    }
+    set({ error: res.error || 'Incorrect PIN' });
+    return res;
+  },
+
+  resetPinAfterOtp: async (newPin: string) => {
+    await get().setUserPin(newPin);
+  },
+
+  changeUserPin: async (currentPin: string, newPin: string) => {
+    const user = get().user;
+    if (!user) return { ok: false, error: 'No user logged in' };
+    const check = await verifyUserPin(user.uid, currentPin, user.pinHash, user.pinSalt);
+    if (!check.ok) {
+      return { ok: false, error: check.error || 'Current PIN is incorrect.' };
+    }
+    await get().resetPinAfterOtp(newPin);
+    return { ok: true };
+  },
+
+  lockPinSession: () => {
+    if (!get().hasPin) return;
+    set({ isPinUnlocked: false, error: null });
   },
 }));
 

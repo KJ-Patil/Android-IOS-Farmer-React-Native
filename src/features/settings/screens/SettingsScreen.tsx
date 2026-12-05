@@ -20,25 +20,27 @@ import { ScreenLayout } from '../../../components/layout/ScreenLayout';
 import { Card } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
-import { Sparkles, Edit3, ShieldCheck, CheckCircle2, Clock, FolderSync } from 'lucide-react-native';
+import { Sparkles, Edit3, ShieldCheck, CheckCircle2, Clock, FolderSync, Lock } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SUPPORTED_LANGUAGES } from '../../../shared/locales/i18n';
 import { useLocalizedFormat } from '../../../shared/hooks/useLocalizedFormat';
 import { fontSizes } from '../../../shared/utils/typography';
 import { MEMBERSHIP_CONFIG } from '../../../shared/config/membershipConfig';
 import { BackupRestoreModal } from '../components/BackupRestoreModal';
+import { ChangePinModal } from '../components/ChangePinModal';
 
 export function SettingsScreen() {
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
-  const { user, signOut, updateProfile, isLoading, getRemainingTrialDays } = useAuthStore();
+  const { user, signOut, updateProfile, lockPinSession, isLoading, getRemainingTrialDays } = useAuthStore();
   const { theme, setTheme } = useThemeStore();
   const { fmtCurrency, toNative } = useLocalizedFormat();
   const insets = useSafeAreaInsets();
   const remainingTrialDays = getRemainingTrialDays();
-  // Profile Edit & Backup modal state
+  // Profile Edit, Backup & PIN modal state
   const [editOpen, setEditOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
+  const [changePinOpen, setChangePinOpen] = useState(false);
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [country, setCountry] = useState(user?.country || 'India');
   const [village, setVillage] = useState(user?.village || '');
@@ -376,6 +378,37 @@ export function SettingsScreen() {
           />
         </Card>
 
+        {/* Login PIN & Security Card */}
+        <Card style={{ marginTop: 12 }} padding={16}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+            <View style={[styles.planIcon, { backgroundColor: colors.primary + '15', marginRight: 12 }]}>
+              <Lock color={colors.primary} size={20} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.sectionTitle, { color: colors.foreground, marginBottom: 2 }]}>
+                {t('loginPinSecurity') || 'Login PIN & App Lock'}
+              </Text>
+              <Text style={{ color: colors.mutedFg, fontSize: fontSizes.xs }}>
+                {t('loginPinSecurityDesc') || 'Quick 4-digit PIN login & WhatsApp OTP recovery'}
+              </Text>
+            </View>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
+            <Button
+              title={t('changeLoginPin') || 'Change PIN'}
+              onPress={() => setChangePinOpen(true)}
+              variant="outline"
+              style={{ flex: 1 }}
+            />
+            <Button
+              title={t('lockAppNow') || 'Lock App'}
+              onPress={lockPinSession}
+              variant="outline"
+              style={{ flex: 1 }}
+            />
+          </View>
+        </Card>
+
         {/* Sign Out Button */}
         <Button
           title={t('signOut')}
@@ -389,6 +422,9 @@ export function SettingsScreen() {
 
       {/* Backup & Restore Modal */}
       <BackupRestoreModal visible={backupOpen} onClose={() => setBackupOpen(false)} />
+
+      {/* Change Login PIN Modal */}
+      <ChangePinModal visible={changePinOpen} onClose={() => setChangePinOpen(false)} />
 
       {/* Edit Profile Modal */}
       <Modal visible={editOpen} animationType="slide" onRequestClose={() => setEditOpen(false)}>
