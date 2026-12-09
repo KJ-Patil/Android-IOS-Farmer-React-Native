@@ -947,4 +947,11 @@ export default {
   currentPinLabel: 'Current 4-Digit PIN',
   pinChangedSuccess: 'Your login PIN has been updated.',
   forgotPinResetLock: 'Forgot Current PIN? Lock app & reset via WhatsApp OTP',
+  unlockWithFingerprint: 'Unlock with Fingerprint',
+  biometricPromptTitle: 'Unlock FarmerLedger',
+  biometricPromptSubtitle: 'Place your finger on the sensor',
+  useAppPinFallback: 'Use 4-Digit PIN',
+  fingerprintUnlockLabel: 'Fingerprint Unlock',
+  fingerprintUnlockDesc: 'Open app quickly with phone fingerprint sensor',
+  confirmFingerprintEnable: 'Verify fingerprint to turn on',
 };

@@ -65,6 +65,12 @@
       ],
       "expo-audio",
       "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow FarmerLedger to unlock your farm ledger using biometrics."
+        }
+      ],
       "./plugins/withAndroidBackupDisabled",
       "./plugins/withAndroidPublicBackup"
     ],

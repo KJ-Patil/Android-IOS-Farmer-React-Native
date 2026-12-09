@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   Alert,
   Image,
   Modal,
+  Switch,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -20,7 +21,7 @@ import { ScreenLayout } from '../../../components/layout/ScreenLayout';
 import { Card } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
-import { Sparkles, Edit3, ShieldCheck, CheckCircle2, Clock, FolderSync, Lock } from 'lucide-react-native';
+import { Sparkles, Edit3, ShieldCheck, CheckCircle2, Clock, FolderSync, Lock, FingerprintPattern } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SUPPORTED_LANGUAGES } from '../../../shared/locales/i18n';
 import { useLocalizedFormat } from '../../../shared/hooks/useLocalizedFormat';
@@ -28,6 +29,12 @@ import { fontSizes } from '../../../shared/utils/typography';
 import { MEMBERSHIP_CONFIG } from '../../../shared/config/membershipConfig';
 import { BackupRestoreModal } from '../components/BackupRestoreModal';
 import { ChangePinModal } from '../components/ChangePinModal';
+import {
+  authenticateWithFingerprint,
+  getBiometricCapability,
+  isBiometricEnabledForUser,
+  setBiometricEnabledForUser,
+} from '../../../shared/services/biometricService';
 
 export function SettingsScreen() {
   const { t, i18n } = useTranslation();
@@ -41,6 +48,35 @@ export function SettingsScreen() {
   const [editOpen, setEditOpen] = useState(false);
   const [backupOpen, setBackupOpen] = useState(false);
   const [changePinOpen, setChangePinOpen] = useState(false);
+  const [biometricSupported, setBiometricSupported] = useState(false);
+  const [biometricEnabled, setBiometricEnabled] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([getBiometricCapability(), isBiometricEnabledForUser(user?.uid)])
+      .then(([cap, enabled]) => {
+        if (!active) return;
+        setBiometricSupported(cap.isAvailable);
+        setBiometricEnabled(enabled);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user?.uid]);
+
+  const handleToggleBiometric = async (nextValue: boolean) => {
+    if (nextValue) {
+      const authRes = await authenticateWithFingerprint({
+        promptMessage: t('confirmFingerprintEnable') || 'Verify fingerprint to turn on',
+        promptSubtitle: t('biometricPromptSubtitle') || 'Place your finger on the sensor',
+        cancelLabel: t('cancel') || 'Cancel',
+      });
+      if (!authRes.success) return;
+    }
+    await setBiometricEnabledForUser(nextValue, user?.uid);
+    setBiometricEnabled(nextValue);
+  };
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [country, setCountry] = useState(user?.country || 'India');
   const [village, setVillage] = useState(user?.village || '');
@@ -407,6 +443,38 @@ export function SettingsScreen() {
               style={{ flex: 1 }}
             />
           </View>
+
+          {biometricSupported ? (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginTop: 14,
+                paddingTop: 12,
+                borderTopWidth: 1,
+                borderTopColor: colors.border,
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 10 }}>
+                <FingerprintPattern size={18} color={colors.primary} />
+                <View style={{ marginLeft: 10, flex: 1 }}>
+                  <Text style={{ color: colors.foreground, fontSize: fontSizes.sm, fontWeight: '700' }}>
+                    {t('fingerprintUnlockLabel') || 'Fingerprint Unlock'}
+                  </Text>
+                  <Text style={{ color: colors.mutedFg, fontSize: fontSizes.xs }}>
+                    {t('fingerprintUnlockDesc') || 'Open app quickly with phone fingerprint sensor'}
+                  </Text>
+                </View>
+              </View>
+              <Switch
+                value={biometricEnabled}
+                onValueChange={handleToggleBiometric}
+                trackColor={{ false: colors.border, true: colors.primary + '70' }}
+                thumbColor={biometricEnabled ? colors.primary : '#F4F4F5'}
+              />
+            </View>
+          ) : null}
         </Card>
 
         {/* Sign Out Button */}

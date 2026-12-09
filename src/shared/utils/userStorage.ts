@@ -14,6 +14,7 @@ export const USER_STORAGE_KEYS = {
   SAVED_LOCATIONS: 'farmer_saved_locations',
   BACKUP_DIR_URI: 'farmer_backup_dir_uri',
   LAST_BACKUP_AT: 'farmer_last_backup_at',
+  BIOMETRIC_LOCK_ENABLED: 'farmer_biometric_lock_enabled',
 } as const;
 
 /**

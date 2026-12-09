@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -13,13 +13,18 @@ import {
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import Svg, { Path, Defs, LinearGradient, Stop } from 'react-native-svg';
-import { Lock } from 'lucide-react-native';
+import { Lock, FingerprintPattern } from 'lucide-react-native';
 import { useTheme } from '../../../app/providers/ThemeProvider';
 import { useAuthStore } from '../../../shared/hooks/useAuthStore';
 import { Card } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
 import { PinCodeInput } from '../components/PinCodeInput';
 import { maskMobileNumber } from '../../../shared/services/whatsappOtpService';
+import {
+  authenticateWithFingerprint,
+  getBiometricCapability,
+  isBiometricEnabledForUser,
+} from '../../../shared/services/biometricService';
 import { SUPPORTED_LANGUAGES } from '../../../shared/locales/i18n';
 import { fontSizes } from '../../../shared/utils/typography';
 
@@ -29,15 +34,72 @@ const WAVE_HEIGHT = 200;
 export function PinLoginScreen({ navigation }: any) {
   const { t, i18n } = useTranslation();
   const { colors } = useTheme();
-  const { user, verifyPinAndUnlock, signOut, clearError } = useAuthStore();
+  const { user, verifyPinAndUnlock, unlockWithBiometrics, signOut, clearError } = useAuthStore();
 
   const [pin, setPin] = useState('');
   const [pinError, setPinError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [biometricReady, setBiometricReady] = useState(false);
+  const [biometricBusy, setBiometricBusy] = useState(false);
   const [langPickerOpen, setLangPickerOpen] = useState(false);
+  const autoPromptedRef = useRef(false);
 
   const currentLangLabel =
     SUPPORTED_LANGUAGES.find((l) => l.code === i18n.language)?.nativeLabel || 'English';
+
+  const triggerFingerprintPrompt = async () => {
+    if (submitting || biometricBusy) return;
+    setBiometricBusy(true);
+    setPinError('');
+    try {
+      const res = await authenticateWithFingerprint({
+        promptMessage: t('biometricPromptTitle') || 'Unlock FarmerLedger',
+        promptSubtitle: t('biometricPromptSubtitle') || 'Place your finger on the sensor',
+        cancelLabel: t('useAppPinFallback') || 'Use 4-Digit PIN',
+      });
+      if (res.success) {
+        unlockWithBiometrics();
+      }
+    } finally {
+      setBiometricBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    const userId = user?.uid;
+
+    Promise.all([getBiometricCapability(), isBiometricEnabledForUser(userId)])
+      .then(async ([capability, enabled]) => {
+        if (!active) return;
+        const canUse = capability.isAvailable && enabled;
+        setBiometricReady(canUse);
+
+        if (canUse && !autoPromptedRef.current) {
+          autoPromptedRef.current = true;
+          setBiometricBusy(true);
+          try {
+            const res = await authenticateWithFingerprint({
+              promptMessage: t('biometricPromptTitle') || 'Unlock FarmerLedger',
+              promptSubtitle: t('biometricPromptSubtitle') || 'Place your finger on the sensor',
+              cancelLabel: t('useAppPinFallback') || 'Use 4-Digit PIN',
+            });
+            if (active && res.success) {
+              unlockWithBiometrics();
+            }
+          } finally {
+            if (active) setBiometricBusy(false);
+          }
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+    // Intentionally run once per mounted PinLogin session / user switch
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.uid]);
 
   const handleUnlock = async (candidatePin?: string) => {
     const pinToCheck = candidatePin ?? pin;
@@ -118,18 +180,35 @@ export function PinLoginScreen({ navigation }: any) {
               }
             }}
             error={pinError}
-            autoFocus
-            disabled={submitting}
+            autoFocus={false}
+            disabled={submitting || biometricBusy}
           />
 
           <Button
             title={t('unlockWithPin') || 'Login with PIN'}
             onPress={() => handleUnlock()}
             loading={submitting}
-            disabled={pin.length !== 4}
+            disabled={pin.length !== 4 || biometricBusy}
             fullWidth
             style={{ marginTop: 4 }}
           />
+
+          {biometricReady ? (
+            <TouchableOpacity
+              onPress={triggerFingerprintPrompt}
+              disabled={submitting || biometricBusy}
+              activeOpacity={0.75}
+              style={[
+                styles.fingerprintBtn,
+                { borderColor: colors.primary + '50', backgroundColor: colors.primary + '10' },
+              ]}
+            >
+              <FingerprintPattern size={20} color={colors.primary} />
+              <Text style={{ color: colors.primary, fontWeight: '700', fontSize: fontSizes.sm, marginLeft: 8 }}>
+                {t('unlockWithFingerprint') || 'Unlock with Fingerprint'}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
 
           <TouchableOpacity
             onPress={() => navigation.navigate('ForgotPin')}
@@ -215,6 +294,15 @@ const styles = StyleSheet.create({
   title: { fontSize: fontSizes.xl, fontWeight: '800', textAlign: 'center', marginBottom: 4 },
   mobileSubtitle: { fontSize: fontSizes.sm, textAlign: 'center', marginBottom: 20, fontWeight: '600' },
   card: { marginBottom: 18 },
+  fingerprintBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 12,
+    paddingVertical: 11,
+    borderRadius: 12,
+    borderWidth: 1.5,
+  },
   forgotBtn: { marginTop: 16, alignItems: 'center', paddingVertical: 6 },
   switchAccountBtn: { alignItems: 'center', paddingVertical: 12 },
   langModalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 20 },

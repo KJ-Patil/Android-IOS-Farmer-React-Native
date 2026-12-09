@@ -132,6 +132,7 @@ interface AuthStore {
   resetPinAfterOtp: (newPin: string) => Promise<void>;
   changeUserPin: (currentPin: string, newPin: string) => Promise<{ ok: boolean; error?: string }>;
   lockPinSession: () => void;
+  unlockWithBiometrics: () => boolean;
 }
 
 async function resolveUserHasPin(profile: UserProfile): Promise<boolean> {
@@ -761,6 +762,13 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   lockPinSession: () => {
     if (!get().hasPin) return;
     set({ isPinUnlocked: false, error: null });
+  },
+
+  unlockWithBiometrics: () => {
+    const { user, hasPin } = get();
+    if (!user || !hasPin) return false;
+    set({ isPinUnlocked: true, error: null });
+    return true;
   },
 }));
 

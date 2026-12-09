@@ -807,4 +807,11 @@ export default {
   currentPinLabel: 'सध्याचा ४-अंकी पिन',
   pinChangedSuccess: 'तुमचा लॉगिन पिन यशस्वीरित्या बदलला आहे.',
   forgotPinResetLock: 'सध्याचा पिन विसरलात? अ‍ॅप लॉक करून WhatsApp OTP ने रीसेट करा',
+  unlockWithFingerprint: 'फिंगरप्रिंटने उघडा',
+  biometricPromptTitle: 'फार्मरलेजर उघडा',
+  biometricPromptSubtitle: 'सेन्सरवर तुमचे बोट ठेवा',
+  useAppPinFallback: '४-अंकी पिन वापरा',
+  fingerprintUnlockLabel: 'फिंगरप्रिंट लॉक',
+  fingerprintUnlockDesc: 'फोनच्या फिंगरप्रिंट सेन्सरने अ‍ॅप झटपट उघडा',
+  confirmFingerprintEnable: 'सुरू करण्यासाठी फिंगरप्रिंट तपासा',
 };
