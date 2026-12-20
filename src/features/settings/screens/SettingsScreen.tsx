@@ -177,12 +177,6 @@ export function SettingsScreen() {
                   {user.emailId}
                 </Text>
               ) : null}
-              <View style={styles.membershipBadge}>
-                <Sparkles color="#FDE047" size={12} />
-                <Text style={styles.membershipText}>
-                  {user?.membershipType === 'gold' ? t('gold') : user?.membershipType === 'premium' ? t('premium') : t('free')}
-                </Text>
-              </View>
             </View>
           </View>
         </View>
@@ -543,8 +537,6 @@ const styles = StyleSheet.create({
   avatarText: { color: '#FFF', fontSize: fontSizes.xl, fontWeight: '700' },
   profileName: { fontSize: fontSizes.md, fontWeight: '700', color: '#FFFFFF' },
   profileInfo: { fontSize: fontSizes.sm, color: 'rgba(255,255,255,0.8)', marginTop: 2 },
-  membershipBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.18)', marginTop: 6 },
-  membershipText: { fontSize: fontSizes.sm, fontWeight: '700', textTransform: 'uppercase', color: '#FDE047' },
   sectionTitle: { fontSize: fontSizes.base, fontWeight: '700', marginBottom: 10 },
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   optionRow: { flexDirection: 'row', gap: 10 },

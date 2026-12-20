@@ -2,7 +2,11 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView, Dimensions, Modal } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../../../app/providers/ThemeProvider';
-import { useAuthStore } from '../../../shared/hooks/useAuthStore';
+import {
+  SAMPLE_TEST_MOBILE,
+  SAMPLE_TEST_OTP,
+  useAuthStore,
+} from '../../../shared/hooks/useAuthStore';
 import { Input } from '../../../components/ui/Input';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
@@ -120,6 +124,20 @@ export function LoginScreen({ navigation }: any) {
                 fullWidth
                 style={{ marginTop: 4 }}
               />
+              {__DEV__ ? (
+                <TouchableOpacity
+                  onPress={() => {
+                    setMobile(SAMPLE_TEST_MOBILE);
+                    setLoginError('');
+                    clearError();
+                  }}
+                  style={styles.backLink}
+                >
+                  <Text style={{ color: colors.primary, fontSize: fontSizes.xs, fontWeight: '600' }}>
+                    Fill Sample Number: {SAMPLE_TEST_MOBILE}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
             </>
           ) : (
             <>
@@ -142,6 +160,20 @@ export function LoginScreen({ navigation }: any) {
                 fullWidth
                 style={{ marginTop: 4 }}
               />
+              {__DEV__ ? (
+                <TouchableOpacity
+                  onPress={() => {
+                    setOtp(SAMPLE_TEST_OTP);
+                    setLoginError('');
+                    clearError();
+                  }}
+                  style={styles.backLink}
+                >
+                  <Text style={{ color: colors.primary, fontSize: fontSizes.xs, fontWeight: '600' }}>
+                    Fill Sample OTP: {SAMPLE_TEST_OTP}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
               <TouchableOpacity onPress={() => { setStep('mobile'); setOtp(''); setLoginError(''); clearError(); }} style={styles.backLink}>
                 <Text style={{ color: colors.primary }}>{t('back')}</Text>
               </TouchableOpacity>

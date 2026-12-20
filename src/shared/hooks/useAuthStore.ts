@@ -44,6 +44,8 @@ import {
 } from '../config/membershipConfig';
 
 const USER_CACHE_KEY = 'farmer_active_user';
+export const SAMPLE_TEST_MOBILE = '7558740576';
+export const SAMPLE_TEST_OTP = '123456';
 
 function maskAadhaar(aadhaar?: string): string {
   if (!aadhaar) return '';
@@ -329,7 +331,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   requestOtp: async (mobileNumber: string) => {
     set({ isLoading: true, error: null, otpSent: false });
     const cleanMobile = mobileNumber.replace(/\D/g, '').slice(-10);
-    const verificationId = get().verificationId || `vid_${Date.now()}_${cleanMobile}`;
+    const verificationId = `vid_${Date.now()}_${cleanMobile}`;
     set({
       otpSent: true,
       verificationId,
@@ -390,8 +392,11 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         const credential = PhoneAuthProvider.credential(verificationId, otp);
         userCred = await signInWithCredential(auth, credential);
       } catch (phoneErr: any) {
-        // Fallback for development / Expo Go when simulated verificationId is used
-        logger.warn('PhoneAuthProvider failed, falling back to authenticated session for dev:', phoneErr);
+        // Simulated / test OTP verification before live SMS provider is attached
+        if (verificationId.startsWith('vid_') && otp !== SAMPLE_TEST_OTP) {
+          throw new Error(`Invalid OTP. Use ${SAMPLE_TEST_OTP} for test login.`);
+        }
+        logger.warn('PhoneAuthProvider failed, falling back to authenticated session for test:', phoneErr);
         if (auth.currentUser) {
           userCred = { user: auth.currentUser };
         } else {

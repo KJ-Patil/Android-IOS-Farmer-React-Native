@@ -42,7 +42,6 @@ export function RegisterScreen({ navigation, route }: any) {
     emailId: '',
     geoLocation: undefined as { lat: number; lng: number } | undefined,
     language: i18n.language as 'en' | 'hi' | 'mr' | 'te' | 'ta' | 'kn' | 'bn' | 'gu' | 'ml' | 'pa' | 'od',
-    membershipType: 'free' as 'free' | 'gold',
   });
 
   const [formError, setFormError] = useState('');
@@ -216,7 +215,7 @@ export function RegisterScreen({ navigation, route }: any) {
       await register({
         ...form,
         language: form.language,
-        membershipType: form.membershipType,
+        membershipType: 'free',
       });
     }
   };
@@ -406,28 +405,6 @@ export function RegisterScreen({ navigation, route }: any) {
                   </TouchableOpacity>
                 ))}
               </View>
-
-              <Text style={[styles.sectionTitle, { color: colors.foreground, marginTop: 20 }]}>{t('membership')}</Text>
-              <View style={styles.optionRow}>
-                {(['free', 'gold'] as const).map((tier) => (
-                  <TouchableOpacity
-                    key={tier}
-                    onPress={() => updateForm('membershipType', tier)}
-                    style={[
-                      styles.optionBtn,
-                      {
-                        borderColor: form.membershipType === tier ? colors.primary : colors.border,
-                        backgroundColor: form.membershipType === tier ? colors.primary + '15' : colors.card,
-                        borderRadius: colors.radius,
-                      },
-                    ]}
-                  >
-                    <Text style={{ color: form.membershipType === tier ? colors.primary : colors.foreground, fontWeight: '600' }}>
-                      {tier === 'free' ? t('free') : t('gold')}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
             </>
           )}
 
@@ -469,8 +446,6 @@ const styles = StyleSheet.create({
   progressBar: { height: 4, borderRadius: 2, overflow: 'hidden' },
   progressFill: { height: '100%', borderRadius: 2 },
   sectionTitle: { fontSize: fontSizes.md, fontWeight: '600', marginBottom: 12 },
-  optionRow: { flexDirection: 'row', gap: 12 },
-  optionBtn: { flex: 1, borderWidth: 1.5, padding: 16, alignItems: 'center' },
   languageGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   langBtn: { width: '30%', flexGrow: 1, borderWidth: 1.5, paddingVertical: 12, alignItems: 'center' },
   detectBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, paddingVertical: 12, marginBottom: 14 },
