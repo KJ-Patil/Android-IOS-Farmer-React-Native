@@ -1,4 +1,5 @@
 import { sha256Hex } from './pinService';
+import { getUserFriendlyError } from '../utils/errorMessages';
 import { logger } from './logger';
 
 const WHATSAPP_OTP_EXPIRY_MS = 5 * 60 * 1000;
@@ -145,7 +146,7 @@ export const whatsappOtpService = {
       } catch (err: any) {
         return {
           verified: false,
-          error: err?.message || 'Could not verify WhatsApp OTP. Check internet connection.',
+          error: getUserFriendlyError(err, 'Could not verify WhatsApp OTP. Check internet connection.'),
         };
       }
     }

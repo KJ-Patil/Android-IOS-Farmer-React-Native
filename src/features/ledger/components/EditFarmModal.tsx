@@ -14,6 +14,7 @@ import { useTheme } from '../../../app/providers/ThemeProvider';
 import { useNotebookFarmStore, FarmType, NotebookFarm } from '../../../shared/hooks/useNotebookFarmStore';
 import { useLedgerStore } from '../../../shared/hooks/useLedgerStore';
 import { fontSizes } from '../../../shared/utils/typography';
+import { getUserFriendlyError } from '../../../shared/utils/errorMessages';
 import { useLocalizedFormat } from '../../../shared/hooks/useLocalizedFormat';
 import { tCategory, tPaymentMode } from '../../../shared/utils/helpers';
 import { Card } from '../../../components/ui/Card';
@@ -115,7 +116,7 @@ export function EditFarmModal({ farm, onClose }: EditFarmModalProps) {
       setEditing(false);
       fetchFarms();
     } catch (err: any) {
-      setError(err?.message || String(err));
+      setError(getUserFriendlyError(err, 'Could not update farm. Please try again.'));
     } finally {
       setLoading(false);
     }

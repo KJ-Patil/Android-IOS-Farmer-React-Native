@@ -15,13 +15,13 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isOwner(userId);
 
-      // Create user: enforce matching UID, default unpaid/free trial state, and bounded 21-day trial
+      // Create user: enforce matching UID, default unpaid/free trial state, and bounded 10-day trial
       allow create: if isOwner(userId)
         && request.resource.data.get('uid', userId) == userId
         && request.resource.data.get('membershipType', 'free') == 'free'
         && request.resource.data.get('subscriptionStatus', 'trial') in ['trial', 'expired']
         && request.resource.data.get('paymentStatus', 'unpaid') == 'unpaid'
-        && (!('trialEndAt' in request.resource.data) || request.resource.data.trialEndAt <= request.time + duration.value(22, 'd'));
+        && (!('trialEndAt' in request.resource.data) || request.resource.data.trialEndAt <= request.time + duration.value(11, 'd'));
 
       // Update user: protect identity, trial timestamps, and creation timestamp
       // NOTE: Once server-side Cloud Functions handle Razorpay verification, also lock:

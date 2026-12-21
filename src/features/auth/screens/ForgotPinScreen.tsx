@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -21,6 +21,7 @@ import { PinCodeInput } from '../components/PinCodeInput';
 import { isValidPinFormat } from '../../../shared/services/pinService';
 import { maskMobileNumber, whatsappOtpService } from '../../../shared/services/whatsappOtpService';
 import { fontSizes } from '../../../shared/utils/typography';
+import { getUserFriendlyError } from '../../../shared/utils/errorMessages';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const WAVE_HEIGHT = 180;
@@ -42,8 +43,16 @@ export function ForgotPinScreen({ navigation }: any) {
   const [confirmPin, setConfirmPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setTimeout(() => setResendCooldown((prev) => prev - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
 
   const handleSendWhatsAppOtp = async () => {
+    if (resendCooldown > 0) return;
     setErrorMsg('');
     if (!/^\d{10}$/.test(mobile)) {
       setErrorMsg(t('enterValidMobile') || 'Enter a valid 10-digit mobile number.');
@@ -56,9 +65,10 @@ export function ForgotPinScreen({ navigation }: any) {
       setVerificationId(res.verificationId);
       setPreviewOtp(res.previewOtp || null);
       setOtp('');
+      setResendCooldown(30);
       setStep('verify');
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Could not send WhatsApp OTP.');
+      setErrorMsg(getUserFriendlyError(err, 'Could not send WhatsApp OTP.'));
     } finally {
       setBusy(false);
     }
@@ -94,7 +104,7 @@ export function ForgotPinScreen({ navigation }: any) {
     try {
       await resetPinAfterOtp(newPin);
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Could not update PIN.');
+      setErrorMsg(getUserFriendlyError(err, 'Could not update PIN.'));
     } finally {
       setBusy(false);
     }
@@ -210,9 +220,11 @@ export function ForgotPinScreen({ navigation }: any) {
                 fullWidth
               />
 
-              <TouchableOpacity onPress={handleSendWhatsAppOtp} disabled={busy} style={styles.resendBtn}>
-                <Text style={{ color: colors.primary, fontWeight: '700', fontSize: fontSizes.xs }}>
-                  {t('resendWhatsappOtp') || 'Resend OTP on WhatsApp'}
+              <TouchableOpacity onPress={handleSendWhatsAppOtp} disabled={busy || resendCooldown > 0} style={styles.resendBtn}>
+                <Text style={{ color: resendCooldown > 0 ? colors.mutedFg : colors.primary, fontWeight: '700', fontSize: fontSizes.xs }}>
+                  {resendCooldown > 0
+                    ? `Resend OTP in ${resendCooldown}s`
+                    : (t('resendWhatsappOtp') || 'Resend OTP on WhatsApp')}
                 </Text>
               </TouchableOpacity>
             </>

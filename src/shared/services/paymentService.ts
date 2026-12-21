@@ -1,5 +1,6 @@
 import { MEMBERSHIP_CONFIG } from '../config/membershipConfig';
 import { logger } from './logger';
+import { getUserFriendlyError } from '../utils/errorMessages';
 
 export interface PaymentInitiationResult {
   orderId: string;
@@ -64,7 +65,7 @@ export const paymentService = {
       };
     } catch (err: any) {
       logger.error('Payment verification failed:', err);
-      return { success: false, error: err?.message || 'Payment verification failed' };
+      return { success: false, error: getUserFriendlyError(err, 'Payment verification failed') };
     }
   },
 };

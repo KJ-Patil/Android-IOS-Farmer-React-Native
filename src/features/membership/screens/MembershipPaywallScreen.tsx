@@ -29,6 +29,7 @@ import {
 import Svg, { Path, Defs, LinearGradient, Stop } from 'react-native-svg';
 import { fontSizes } from '../../../shared/utils/typography';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getUserFriendlyError } from '../../../shared/utils/errorMessages';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const WAVE_HEIGHT = 160;
@@ -78,7 +79,7 @@ export function MembershipPaywallScreen() {
         Alert.alert(t('error') || 'Error', t('membershipActivationFailed') || 'Could not activate membership. Please contact support.');
       }
     } catch (err: any) {
-      Alert.alert(t('error') || 'Error', err?.message || 'Payment processing error');
+      Alert.alert(t('error') || 'Error', getUserFriendlyError(err, 'Payment processing error'));
     } finally {
       setProcessing(false);
     }
@@ -162,7 +163,7 @@ export function MembershipPaywallScreen() {
           <AlertCircle size={22} color={colors.warning} style={{ marginTop: 2 }} />
           <View style={{ flex: 1, marginLeft: 10 }}>
             <Text style={[styles.alertTitle, { color: colors.foreground }]}>
-              {t('trialExpiredTitle') || 'Your 21-Day Free Trial Has Ended'}
+              {t('trialExpiredTitle') || 'Your 10-Day Free Trial Has Ended'}
             </Text>
             <Text style={[styles.alertDesc, { color: colors.mutedFg }]}>
               {t('trialExpiredDesc') || 'Pay the one-time membership fee of ₹49 to continue using your FarmerLedger account.'}

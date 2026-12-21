@@ -311,7 +311,7 @@ export function SettingsScreen() {
               <View style={[styles.activeBadge, { backgroundColor: colors.primary }]}>
                 <Sparkles color="#FFF" size={12} />
                 <Text style={{ color: '#FFF', fontSize: fontSizes.xs, fontWeight: '700', marginLeft: 4 }}>
-                  {t('freeTrialActive') || '21-Day Free Trial'}
+                  {t('freeTrialActive') || '10-Day Free Trial'}
                 </Text>
               </View>
             ) : (
@@ -326,7 +326,7 @@ export function SettingsScreen() {
           <Text style={{ color: colors.mutedFg, fontSize: fontSizes.sm, marginBottom: 14 }}>
             {user?.subscriptionStatus === 'active'
               ? (t('membershipActiveDesc') || 'Your ₹49 membership is active. All farm and financial data is securely preserved.')
-              : (t('trialStatusDesc') || 'Enjoy full access during your 21-day free trial. All records will be preserved.')}
+              : (t('trialStatusDesc') || 'Enjoy full access during your 10-day free trial. All records will be preserved.')}
           </Text>
 
           {/* Current Status Box */}
@@ -356,7 +356,7 @@ export function SettingsScreen() {
               <Text style={{ color: colors.foreground, fontSize: fontSizes.base, fontWeight: '700' }}>
                 {user?.subscriptionStatus === 'active'
                   ? (t('completeFarmerPlan') || 'FarmerLedger Full Access')
-                  : `${t('freeTrialActive') || '21-Day Free Trial'} (${toNative(remainingTrialDays)} ${t('daysRemaining') || 'days left'})`}
+                  : `${t('freeTrialActive') || '10-Day Free Trial'} (${toNative(remainingTrialDays)} ${t('daysRemaining') || 'days left'})`}
               </Text>
               <Text style={{ color: colors.mutedFg, fontSize: fontSizes.xs, marginTop: 2 }}>
                 {user?.subscriptionStatus === 'active'

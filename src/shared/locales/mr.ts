@@ -671,13 +671,13 @@ export default {
   next4Days: 'पुढील ४ दिवस',
   past7Days: 'मागील ७ दिवस',
 
-  // 21-Day Free Trial & ₹49 Membership System
-  freeTrialActive: '२१ दिवस मोफत ट्रायल',
+  // 10-Day Free Trial & ₹49 Membership System
+  freeTrialActive: '१० दिवस मोफत ट्रायल',
   daysRemaining: 'दिवस शिल्लक',
   trialEnjoyFullAccess: 'सर्व वैशिष्ट्ये सुरू • ट्रायल संपल्यावर ₹४९ सदस्यता शुल्क',
   membershipRequired: 'सदस्यता आवश्यक',
   farmerLedgerMembership: 'फार्मर लेजर सदस्यता',
-  trialExpiredTitle: 'तुमची २१ दिवसांची मोफत ट्रायल संपली आहे',
+  trialExpiredTitle: 'तुमची १० दिवसांची मोफत ट्रायल संपली आहे',
   trialExpiredDesc: 'अखंड सेवेसाठी ₹४९ भरून सर्व वैशिष्ट्ये सुरू करा.',
   completeFarmerPlan: 'फार्मर लेजर संपूर्ण प्रवेश',
   membershipFee: 'सदस्यता शुल्क',
@@ -685,7 +685,7 @@ export default {
   paidActive: 'सक्रिय सदस्यता',
   expired: 'मुदत संपली',
   membershipActiveDesc: 'तुमची ₹४९ सदस्यता सक्रिय आहे. तुमचा सर्व शेती आणि आर्थिक डेटा पूर्णपणे सुरक्षित आहे.',
-  trialStatusDesc: '२१ दिवसांच्या मोफत ट्रायलमध्ये सर्व सुविधांचा आनंद घ्या. सर्व नोंदी कायम जतन राहतील.',
+  trialStatusDesc: '१० दिवसांच्या मोफत ट्रायलमध्ये सर्व सुविधांचा आनंद घ्या. सर्व नोंदी कायम जतन राहतील.',
   dataSafeTitle: '१००% डेटा सुरक्षित आणि जतन',
   dataSafeDesc: 'पेमेंटनंतर तुमचे सर्व प्लॉट, पिके, व्यवहार, खातेवही आणि कागदपत्रे १००% सुरक्षित राहतील.',
   whatYouGet: 'सदस्यतेमध्ये काय समाविष्ट आहे',

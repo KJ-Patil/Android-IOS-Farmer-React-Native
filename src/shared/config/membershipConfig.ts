@@ -9,7 +9,7 @@ export const MEMBERSHIP_CONFIG = {
   amountInINR: 49,
 
   // Free trial duration in days
-  trialDurationDays: 21,
+  trialDurationDays: 10,
 
   // Configurable paid duration in days after payment (e.g. 30 days, 365 days, etc.)
   paidDurationDays: 30,
@@ -50,6 +50,20 @@ export function getEffectiveNowMs(user?: SubscriptionTimeContext | null): number
   return Math.max(deviceNowMs, serverMs);
 }
 
+export function getEffectiveTrialEndMs(
+  trialEndAt?: Timestamp | null,
+  user?: SubscriptionTimeContext | null
+): number | null {
+  const endMs = timestampToMillis(trialEndAt);
+  const startMs = timestampToMillis(user?.trialStartAt);
+  const maxEndMs =
+    startMs !== null
+      ? startMs + MEMBERSHIP_CONFIG.trialDurationDays * 24 * 60 * 60 * 1000
+      : null;
+  if (endMs !== null && maxEndMs !== null) return Math.min(endMs, maxEndMs);
+  return endMs ?? maxEndMs;
+}
+
 /**
  * Helper to calculate remaining trial days using monotonic server-backed time.
  * Returns 0 if expired.
@@ -58,7 +72,7 @@ export function calculateRemainingTrialDays(
   trialEndAt?: Timestamp | null,
   user?: SubscriptionTimeContext | null
 ): number {
-  const endMs = timestampToMillis(trialEndAt);
+  const endMs = getEffectiveTrialEndMs(trialEndAt, user);
   if (endMs === null) return 0;
   const effectiveNowMs = getEffectiveNowMs(user);
   const diffMs = endMs - effectiveNowMs;
@@ -103,9 +117,9 @@ export function checkIsSubscriptionLocked(user?: SubscriptionTimeContext | null)
   }
 
   // If user is on trial, check if trial period has expired against effective server time
-  const endMs = timestampToMillis(user.trialEndAt);
+  const endMs = getEffectiveTrialEndMs(user.trialEndAt, user);
   if (endMs !== null && effectiveNowMs <= endMs) {
-    return false; // Still within 21-day trial!
+    return false; // Still within 10-day trial!
   }
 
   // If trial expired and not paid -> Locked!

@@ -15,6 +15,7 @@ import { ArrowLeft, ArrowDownLeft, ArrowUpRight, Trash2, Wallet, TrendingUp, Che
 import { useLocalizedFormat } from '../../../shared/hooks/useLocalizedFormat';
 import { tCategory, tPaymentMode } from '../../../shared/utils/helpers';
 import { fontSizes } from '../../../shared/utils/typography';
+import { getUserFriendlyError } from '../../../shared/utils/errorMessages';
 
 type LedgerTab = 'income' | 'pnl';
 
@@ -157,7 +158,7 @@ export function PlotDashboardScreen({ route, navigation }: any) {
       setDeleteModalVisible(false);
       navigation.goBack();
     } catch (err: any) {
-      Alert.alert(t('error') || 'Error', err?.message || 'Failed to delete plot');
+      Alert.alert(t('error') || 'Error', getUserFriendlyError(err, 'Failed to delete plot'));
     } finally {
       setIsDeleting(false);
     }

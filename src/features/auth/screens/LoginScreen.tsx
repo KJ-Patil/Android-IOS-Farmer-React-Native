@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView, Dimensions, Modal } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../../../app/providers/ThemeProvider';
@@ -33,16 +33,24 @@ export function LoginScreen({ navigation }: any) {
   const [otp, setOtp] = useState('');
   const [step, setStep] = useState<'mobile' | 'otp'>('mobile');
   const [loginError, setLoginError] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
 
   const [langPickerOpen, setLangPickerOpen] = useState(false);
 
   const currentLangLabel = SUPPORTED_LANGUAGES.find(l => l.code === i18n.language)?.nativeLabel || 'English';
 
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setTimeout(() => setResendCooldown((prev) => prev - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
+
   const handleRequestOtp = async () => {
-    if (mobile.length !== 10) return;
+    if (mobile.length !== 10 || resendCooldown > 0) return;
     clearError();
     setLoginError('');
     await requestOtp(mobile);
+    setResendCooldown(30);
     setStep('otp');
   };
 
@@ -117,10 +125,10 @@ export function LoginScreen({ navigation }: any) {
                 maxLength={10}
               />
               <Button
-                title={t('requestOtp')}
+                title={resendCooldown > 0 ? `${t('requestOtp')} (${resendCooldown}s)` : t('requestOtp')}
                 onPress={handleRequestOtp}
                 loading={isLoading}
-                disabled={mobile.length !== 10}
+                disabled={mobile.length !== 10 || resendCooldown > 0}
                 fullWidth
                 style={{ marginTop: 4 }}
               />
@@ -174,6 +182,15 @@ export function LoginScreen({ navigation }: any) {
                   </Text>
                 </TouchableOpacity>
               ) : null}
+              <TouchableOpacity
+                onPress={handleRequestOtp}
+                disabled={resendCooldown > 0 || isLoading}
+                style={styles.backLink}
+              >
+                <Text style={{ color: resendCooldown > 0 ? colors.mutedFg : colors.primary, fontSize: fontSizes.xs, fontWeight: '600' }}>
+                  {resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : (t('resendOtp') || 'Resend OTP')}
+                </Text>
+              </TouchableOpacity>
               <TouchableOpacity onPress={() => { setStep('mobile'); setOtp(''); setLoginError(''); clearError(); }} style={styles.backLink}>
                 <Text style={{ color: colors.primary }}>{t('back')}</Text>
               </TouchableOpacity>

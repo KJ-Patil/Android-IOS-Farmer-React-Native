@@ -7,6 +7,7 @@ import { Input } from '../../../components/ui/Input';
 import { Minus, Plus } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fontSizes } from '../../../shared/utils/typography';
+import { getUserFriendlyError } from '../../../shared/utils/errorMessages';
 
 interface AddFarmModalProps {
   visible: boolean;
@@ -76,8 +77,7 @@ export function AddFarmModal({ visible, onClose }: AddFarmModalProps) {
       reset();
       onClose();
     } catch (err: any) {
-      const msg = err?.message || String(err);
-      console.error('AddFarmModal save error:', err);
+      const msg = getUserFriendlyError(err, 'Could not save farm. Please try again.');
       setError(msg);
     } finally {
       setLoading(false);

@@ -459,7 +459,7 @@ export function DashboardScreen({ navigation }: any) {
               </View>
               <View style={{ flex: 1, marginLeft: 10 }}>
                 <Text style={[styles.trialBannerTitle, { color: colors.primary }]}>
-                  {t('freeTrialActive') || '21-Day Free Trial'}: {toNative(remainingTrialDays)} {t('daysRemaining') || 'days remaining'}
+                  {t('freeTrialActive') || '10-Day Free Trial'}: {toNative(remainingTrialDays)} {t('daysRemaining') || 'days remaining'}
                 </Text>
                 <Text style={[styles.trialBannerSubtitle, { color: colors.mutedFg }]}>
                   {t('trialEnjoyFullAccess') || 'All features unlocked • ₹49 membership fee after trial'}

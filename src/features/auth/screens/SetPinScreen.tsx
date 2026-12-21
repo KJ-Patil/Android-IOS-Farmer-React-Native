@@ -20,6 +20,7 @@ import { Button } from '../../../components/ui/Button';
 import { PinCodeInput } from '../components/PinCodeInput';
 import { isValidPinFormat } from '../../../shared/services/pinService';
 import { fontSizes } from '../../../shared/utils/typography';
+import { getUserFriendlyError } from '../../../shared/utils/errorMessages';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const WAVE_HEIGHT = 190;
@@ -49,7 +50,7 @@ export function SetPinScreen() {
     try {
       await setUserPin(pin);
     } catch (err: any) {
-      setLocalError(err?.message || t('somethingWentWrong') || 'Could not save PIN.');
+      setLocalError(getUserFriendlyError(err, t('somethingWentWrong') || 'Could not save PIN.'));
     }
   };
 

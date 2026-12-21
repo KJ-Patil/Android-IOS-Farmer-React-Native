@@ -811,13 +811,13 @@ export default {
   next4Days: 'NEXT 4 DAYS',
   past7Days: 'PAST 7 DAYS',
 
-  // 21-Day Free Trial & ₹49 Membership System
-  freeTrialActive: '21-Day Free Trial',
+  // 10-Day Free Trial & ₹49 Membership System
+  freeTrialActive: '10-Day Free Trial',
   daysRemaining: 'days remaining',
   trialEnjoyFullAccess: 'All features unlocked • ₹49 membership fee after trial',
   membershipRequired: 'Membership Required',
   farmerLedgerMembership: 'FarmerLedger Membership',
-  trialExpiredTitle: 'Your 21-Day Free Trial Has Ended',
+  trialExpiredTitle: 'Your 10-Day Free Trial Has Ended',
   trialExpiredDesc: 'Pay ₹49 to unlock uninterrupted access to all features.',
   completeFarmerPlan: 'FarmerLedger Full Access',
   membershipFee: 'Membership Fee',
@@ -825,7 +825,7 @@ export default {
   paidActive: 'Paid Active',
   expired: 'Expired',
   membershipActiveDesc: 'Your ₹49 membership is active. All farm and financial data is securely preserved.',
-  trialStatusDesc: 'Enjoy full access during your 21-day free trial. All records will be preserved.',
+  trialStatusDesc: 'Enjoy full access during your 10-day free trial. All records will be preserved.',
   dataSafeTitle: '100% Data Safe & Preserved',
   dataSafeDesc: 'All your plots, crops, transactions, parties, and documents remain 100% intact after payment.',
   whatYouGet: "What's Included in Your Membership",

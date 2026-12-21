@@ -28,6 +28,7 @@ import { logger } from '../services/logger';
 import { useAppStore } from './useAppStore';
 import { executeAuthCleanup } from '../utils/authCleanup';
 import '../utils/userStorage';
+import { getUserFriendlyError } from '../utils/errorMessages';
 import {
   createHashedPinRecord,
   getLocalPinRecord,
@@ -40,10 +41,17 @@ import {
   calculateRemainingTrialDays,
   checkIsSubscriptionLocked,
   getEffectiveNowMs,
+  getEffectiveTrialEndMs,
   timestampToMillis,
 } from '../config/membershipConfig';
 
 const USER_CACHE_KEY = 'farmer_active_user';
+const OTP_RESEND_COOLDOWN_MS = 30 * 1000;
+const MAX_OTP_ATTEMPTS = 5;
+const OTP_LOCKOUT_MS = 30 * 1000;
+let lastOtpRequestMs = 0;
+let otpFailedAttempts = 0;
+let otpLockedUntilMs = 0;
 export const SAMPLE_TEST_MOBILE = '7558740576';
 export const SAMPLE_TEST_OTP = '123456';
 
@@ -268,7 +276,8 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
           updatedAt: rawData.updatedAt,
           lastServerCheckAt: rawData.lastServerCheckAt,
         });
-        const trialEndMs = timestampToMillis(trialEndAt) ?? effectiveNowMs;
+        const trialEndMs = getEffectiveTrialEndMs(trialEndAt, { trialStartAt }) ?? effectiveNowMs;
+        const effectiveTrialEndAt = Timestamp.fromMillis(trialEndMs);
 
         let subscriptionStatus = rawData.subscriptionStatus;
         if (rawData.paymentStatus === 'paid') {
@@ -282,7 +291,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
           ...rawData,
           uid: docSnap.id,
           trialStartAt,
-          trialEndAt,
+          trialEndAt: effectiveTrialEndAt,
           subscriptionStatus,
           paymentStatus: rawData.paymentStatus || 'unpaid',
           membershipType: rawData.membershipType || (subscriptionStatus === 'active' ? 'paid' : 'free'),
@@ -329,9 +338,16 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   },
 
   requestOtp: async (mobileNumber: string) => {
+    const remainingMs = lastOtpRequestMs + OTP_RESEND_COOLDOWN_MS - Date.now();
+    if (remainingMs > 0) {
+      const waitSec = Math.ceil(remainingMs / 1000);
+      set({ error: `Please wait ${waitSec}s before requesting a new OTP.`, isLoading: false });
+      return;
+    }
     set({ isLoading: true, error: null, otpSent: false });
     const cleanMobile = mobileNumber.replace(/\D/g, '').slice(-10);
     const verificationId = `vid_${Date.now()}_${cleanMobile}`;
+    lastOtpRequestMs = Date.now();
     set({
       otpSent: true,
       verificationId,
@@ -369,7 +385,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       set({ isLoading: false });
       return false;
     } catch (err: any) {
-      set({ error: err.message, isLoading: false });
+      set({ error: getUserFriendlyError(err, 'Login failed. Please try again.'), isLoading: false });
       return false;
     }
   },
@@ -385,28 +401,48 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   },
 
   verifyOtpWithFirebase: async (verificationId: string, otp: string) => {
+    const lockoutRemainingMs = otpLockedUntilMs - Date.now();
+    if (lockoutRemainingMs > 0) {
+      const waitSec = Math.ceil(lockoutRemainingMs / 1000);
+      set({ error: `Too many wrong OTP attempts. Try again in ${waitSec}s.`, isLoading: false });
+      return false;
+    }
     set({ isLoading: true, error: null });
     try {
       let userCred: any = null;
-      try {
-        const credential = PhoneAuthProvider.credential(verificationId, otp);
-        userCred = await signInWithCredential(auth, credential);
-      } catch (phoneErr: any) {
-        // Simulated / test OTP verification before live SMS provider is attached
-        if (verificationId.startsWith('vid_') && otp !== SAMPLE_TEST_OTP) {
+      if (verificationId.startsWith('vid_')) {
+        if (otp !== SAMPLE_TEST_OTP) {
           throw new Error(`Invalid OTP. Use ${SAMPLE_TEST_OTP} for test login.`);
         }
-        logger.warn('PhoneAuthProvider failed, falling back to authenticated session for test:', phoneErr);
-        if (auth.currentUser) {
-          userCred = { user: auth.currentUser };
-        } else {
-          userCred = await signInAnonymously(auth);
+        userCred = auth.currentUser ? { user: auth.currentUser } : await signInAnonymously(auth);
+      } else {
+        try {
+          const credential = PhoneAuthProvider.credential(verificationId, otp);
+          userCred = await signInWithCredential(auth, credential);
+        } catch (phoneErr: any) {
+          const code = phoneErr?.code || '';
+          if (code === 'auth/invalid-verification-code' || code === 'auth/invalid-credential') {
+            throw new Error('Invalid OTP. Please check and try again.');
+          }
+          if (code === 'auth/code-expired' || code === 'auth/session-expired') {
+            throw new Error('OTP has expired. Please request a new OTP.');
+          }
+          if (code === 'auth/too-many-requests') {
+            throw new Error('Too many attempts. Please try again later.');
+          }
+          if (code === 'auth/network-request-failed') {
+            throw new Error('Network error. Please check your internet connection.');
+          }
+          throw new Error('Invalid OTP or verification expired.');
         }
       }
 
       if (!userCred?.user) {
         throw new Error('Authentication failed');
       }
+
+      otpFailedAttempts = 0;
+      otpLockedUntilMs = 0;
 
       const profile = await get().fetchUserProfile(userCred.user.uid);
       let hasPin = false;
@@ -425,7 +461,17 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       });
       return true;
     } catch (err: any) {
-      set({ error: err.message || 'Invalid OTP or verification expired.', isLoading: false });
+      otpFailedAttempts += 1;
+      if (otpFailedAttempts >= MAX_OTP_ATTEMPTS) {
+        otpFailedAttempts = 0;
+        otpLockedUntilMs = Date.now() + OTP_LOCKOUT_MS;
+        set({
+          error: `Too many wrong OTP attempts. Locked for ${Math.ceil(OTP_LOCKOUT_MS / 1000)}s.`,
+          isLoading: false,
+        });
+        return false;
+      }
+      set({ error: getUserFriendlyError(err, 'Invalid OTP or verification expired.'), isLoading: false });
       return false;
     }
   },
@@ -494,7 +540,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       });
       logger.info('User registered:', uid);
     } catch (err: any) {
-      set({ error: err.message, isLoading: false });
+      set({ error: getUserFriendlyError(err, 'Registration failed. Please try again.'), isLoading: false });
       throw err;
     }
   },
@@ -518,7 +564,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       });
     } catch (err: any) {
       executeAuthCleanup();
-      set({ error: err.message, isLoading: false });
+      set({ error: getUserFriendlyError(err, 'Could not sign out. Please try again.'), isLoading: false });
     }
   },
 
@@ -529,7 +575,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       await signInWithCredential(auth, credential);
       set({ isLoading: false });
     } catch (err: any) {
-      set({ error: err.message, isLoading: false });
+      set({ error: getUserFriendlyError(err, 'Sign in failed. Please try again.'), isLoading: false });
       throw err;
     }
   },
@@ -545,7 +591,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       await signInWithCredential(auth, credential);
       set({ isLoading: false });
     } catch (err: any) {
-      set({ error: err.message, isLoading: false });
+      set({ error: getUserFriendlyError(err, 'Sign in failed. Please try again.'), isLoading: false });
       throw err;
     }
   },
@@ -560,7 +606,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       }
       set({ isLoading: false });
     } catch (err: any) {
-      set({ error: err.message, isLoading: false });
+      set({ error: getUserFriendlyError(err, 'Could not link account. Please try again.'), isLoading: false });
       throw err;
     }
   },
@@ -574,7 +620,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       }
       set({ isLoading: false });
     } catch (err: any) {
-      set({ error: err.message, isLoading: false });
+      set({ error: getUserFriendlyError(err, 'Could not unlink account. Please try again.'), isLoading: false });
       throw err;
     }
   },
@@ -593,7 +639,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       }
       set({ isLoading: false });
     } catch (err: any) {
-      set({ error: err.message, isLoading: false });
+      set({ error: getUserFriendlyError(err, 'Could not link account. Please try again.'), isLoading: false });
       throw err;
     }
   },
@@ -607,7 +653,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       }
       set({ isLoading: false });
     } catch (err: any) {
-      set({ error: err.message, isLoading: false });
+      set({ error: getUserFriendlyError(err, 'Could not unlink account. Please try again.'), isLoading: false });
       throw err;
     }
   },
@@ -633,7 +679,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       await saveCachedUser(updatedUser);
       set({ user: updatedUser, isLoading: false });
     } catch (err: any) {
-      set({ error: err.message, isLoading: false });
+      set({ error: getUserFriendlyError(err, 'Could not update profile. Please try again.'), isLoading: false });
       throw err;
     }
   },
@@ -688,7 +734,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       return true;
     } catch (err: any) {
       logger.error('Failed to activate membership:', err);
-      set({ error: err.message, isLoading: false });
+      set({ error: getUserFriendlyError(err, 'Could not activate membership. Please try again.'), isLoading: false });
       return false;
     }
   },
@@ -730,7 +776,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
         isLoading: false,
       });
     } catch (err: any) {
-      set({ error: err?.message || 'Could not save PIN.', isLoading: false });
+      set({ error: getUserFriendlyError(err, 'Could not save PIN.'), isLoading: false });
       throw err;
     }
   },

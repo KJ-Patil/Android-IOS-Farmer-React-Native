@@ -6,6 +6,7 @@ import {
   setUserStorageItem,
 } from '../utils/userStorage';
 import { logger } from './logger';
+import { getUserFriendlyError } from '../utils/errorMessages';
 
 export interface BiometricCapability {
   isAvailable: boolean;
@@ -98,7 +99,7 @@ export async function authenticateWithFingerprint(options: {
     logger.warn('Fingerprint authentication failed:', err);
     return {
       success: false,
-      error: err?.message || 'Fingerprint authentication failed.',
+      error: getUserFriendlyError(err, 'Fingerprint authentication failed.'),
     };
   }
 }

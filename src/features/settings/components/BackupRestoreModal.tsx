@@ -19,6 +19,7 @@ import { useLocalizedFormat } from '../../../shared/hooks/useLocalizedFormat';
 import { Card } from '../../../components/ui/Card';
 import { Badge } from '../../../components/ui/Badge';
 import { fontSizes } from '../../../shared/utils/typography';
+import { getUserFriendlyError } from '../../../shared/utils/errorMessages';
 import {
   BackupDiffSummary,
   FarmerBackupPayload,
@@ -141,7 +142,7 @@ export function BackupRestoreModal({ visible, onClose }: BackupRestoreModalProps
     } catch (err: any) {
       const msg = String(err?.message || '');
       if (!msg.toLowerCase().includes('cancel')) {
-        Alert.alert(t('error') || 'Error', msg || 'Could not save backup.');
+        Alert.alert(t('error') || 'Error', getUserFriendlyError(err, 'Could not save backup.'));
       }
     } finally {
       setBusyAction(null);
@@ -162,7 +163,7 @@ export function BackupRestoreModal({ visible, onClose }: BackupRestoreModalProps
     } catch (err: any) {
       const msg = String(err?.message || '');
       if (!msg.toLowerCase().includes('cancel')) {
-        Alert.alert(t('error') || 'Error', msg || 'Could not select folder.');
+        Alert.alert(t('error') || 'Error', getUserFriendlyError(err, 'Could not select folder.'));
       }
     }
   };
@@ -174,7 +175,7 @@ export function BackupRestoreModal({ visible, onClose }: BackupRestoreModalProps
       const res = await shareFullBackupFile();
       setLastBackupIso(res.payload.createdAtIso);
     } catch (err: any) {
-      Alert.alert(t('error') || 'Error', err?.message || 'Could not share backup.');
+      Alert.alert(t('error') || 'Error', getUserFriendlyError(err, 'Could not share backup.'));
     } finally {
       setBusyAction(null);
     }
@@ -192,7 +193,7 @@ export function BackupRestoreModal({ visible, onClose }: BackupRestoreModalProps
       setDiffSummary(diff);
       applyMissingDefaults(picked.payload, diff);
     } catch (err: any) {
-      Alert.alert(t('error') || 'Error', err?.message || 'Invalid backup file.');
+      Alert.alert(t('error') || 'Error', getUserFriendlyError(err, 'Invalid backup file.'));
     } finally {
       setBusyAction(null);
     }
@@ -209,7 +210,7 @@ export function BackupRestoreModal({ visible, onClose }: BackupRestoreModalProps
       setDiffSummary(diff);
       applyMissingDefaults(loaded.payload, diff);
     } catch (err: any) {
-      Alert.alert(t('error') || 'Error', err?.message || 'Could not open backup file.');
+      Alert.alert(t('error') || 'Error', getUserFriendlyError(err, 'Could not open backup file.'));
     } finally {
       setBusyAction(null);
     }
@@ -303,7 +304,7 @@ export function BackupRestoreModal({ visible, onClose }: BackupRestoreModalProps
                   `${t('farms') || 'Farms / Ledgers'}: ${toNative(result.farmsRestored + result.customLedgersRestored)}`
               );
             } catch (err: any) {
-              Alert.alert(t('error') || 'Error', err?.message || 'Restore failed.');
+              Alert.alert(t('error') || 'Error', getUserFriendlyError(err, 'Restore failed.'));
             } finally {
               setBusyAction(null);
             }
